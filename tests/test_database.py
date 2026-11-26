@@ -585,3 +585,15 @@ def test_a_database_from_a_newer_version_is_kept_aside(db_path: Path) -> None:
 
 def test_every_version_below_the_current_one_has_a_migration() -> None:
     assert sorted(database.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
+
+
+def test_play_coverage_counts_positioned_plays_per_song_bucket(db_path: Path) -> None:
+    """Counted in song positions, without the current play or plays without a song start."""
+    db = FingerprintDatabase(db_path)
+    track = db.upsert_track(META)
+    _play(db, track, "full", range(0, 60, 6), 0.0)
+    _play(db, track, "late", range(30, 60, 6), -30.0)  # a needle drop at song 30 s
+    _play(db, track, "now", range(0, 60, 6), 0.0)
+    db.add_references(track, "nostart", [(0.0, _landmarks(2, prefix="n"))])
+    coverage = db.play_coverage(track, "now", 6.0)
+    assert coverage == {0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2}

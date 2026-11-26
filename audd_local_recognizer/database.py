@@ -590,6 +590,33 @@ class FingerprintDatabase:
                 removed += cur.rowcount
         return removed
 
+    def play_coverage(
+        self, track_id: int, exclude_passage_id: str, bucket_seconds: float = 6.0
+    ) -> dict[int, int]:
+        """
+        Return per song-position bucket how many plays with a stored song start cover it.
+
+        Buckets as in prune_track (window offset minus the play's song start, in bucket_seconds);
+        plays without a stored song start are left out (where they are in the song is a guess),
+        and so is exclude_passage_id (the play being learned).
+        """
+        with self._transaction() as db:
+            row = db.execute("SELECT metadata_json FROM tracks WHERE id=?", (track_id,)).fetchone()
+            starts = dict(json.loads(str(row[0])).get(SONG_STARTS) or {}) if row else {}
+            plays: dict[str, set[int]] = {}
+            for passage_id, offset in db.execute(
+                "SELECT passage_id, passage_offset_seconds FROM reference_windows WHERE track_id=?",
+                (track_id,),
+            ):
+                start = starts.get(passage_id)
+                if passage_id == exclude_passage_id or isinstance(start, bool):
+                    continue
+                if isinstance(start, int | float):
+                    plays.setdefault(passage_id, set()).add(
+                        round((float(offset) - float(start)) / bucket_seconds)
+                    )
+        return dict(Counter(bucket for buckets in plays.values() for bucket in buckets))
+
     def _update_metadata(self, track_id: int, change: Callable[[dict[str, Any]], Any]) -> Any:
         """Apply change(metadata) to a track's metadata JSON in one transaction; return its result."""
         with self._transaction() as db:

@@ -1641,3 +1641,48 @@ async def test_learned_windows_record_their_stream_holes(make_harness: Any, db_p
     holes = dict(rows)
     assert holes[0.0] == 0  # an early (lookup) window, stored after the AudD hit
     assert holes[max(holes)] == 1  # the newest learned window holds the lost second
+
+
+# ---------------------------------------------------------------- not re-learning known parts
+
+
+async def _three_plays(h: Any) -> list[str]:
+    """Play song 1 three times with gaps; return the passage ids."""
+    passages = []
+    for _ in range(3):
+        await h.play(1, 60)
+        passages.append(current_passage_id(h))
+        await h.quiet(GAP)
+    return passages
+
+
+async def test_a_third_local_play_does_not_relearn_what_two_plays_cover(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Two plays with a stored song start cover the song: the third only looks it up."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 120})  # AudD's timecode gives the first play its song start
+    first, second, third = await _three_plays(h)
+    assert messages(caplog, "Identified Artist 1 - Song 1 via local")
+    plays = [p for _, p in h.references()]
+    assert plays.count(first) > 0
+    assert plays.count(second) > 0  # one earlier play is not enough: learned
+    assert plays.count(third) == 0
+    assert messages(caplog, f"Passage {third[:8]}: not learning the parts of Artist 1 - Song 1")
+    assert len(h.audd_calls) == 1
+
+
+async def test_plays_without_a_stored_song_start_keep_learning(make_harness: Any) -> None:
+    """Without a known position the parts cannot be compared: learn as before."""
+    h = make_harness()  # no durations: no AudD timecode, so no stored song start
+    _, _, third = await _three_plays(h)
+    assert [p for _, p in h.references()].count(third) > 0
+
+
+async def test_learning_known_parts_can_be_switched_back_on(
+    make_harness: Any, monkeypatch: Any
+) -> None:
+    monkeypatch.setattr(eng, "SKIP_LEARNED_PARTS", False)
+    h = make_harness(durations={1: 120})
+    _, _, third = await _three_plays(h)
+    assert [p for _, p in h.references()].count(third) > 0

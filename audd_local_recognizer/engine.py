@@ -240,6 +240,13 @@ COHERENCE_BINS = 3  # a cluster spans +-3 bins: +-0.15 s (+ quantization)
 # so a needle drop mid-song never evicts the play that holds the start (2026-11-19: two drops in
 # Foreigner Suite removed both full plays).
 MAX_PLAYS_PER_TRACK = 2
+# A passage the stored plays recognized themselves (a local identification with an exact song
+# start) does not learn the parts of the song that MAX_PLAYS_PER_TRACK plays with a stored song
+# start already cover: learning fingerprinted a 12 s window every 6 s for the whole of every known
+# track (~0.6 s of CPU each on the HA Blue, 2026-11-24), only for prune_track to drop the oldest
+# play again. An AudD identification still learns everything: the stored plays did not recognize
+# this audio (another pressing, a worn stylus, another speed) (user's choice, 2026-11-26).
+SKIP_LEARNED_PARTS = True
 MIN_UNIQUE_COVERAGE_SECONDS = 30
 # Where in the song a local match is. A loop-based track repeats itself, so a weak match can be
 # right about the track and wrong about the position (2026-11-19, Hard Day: song start -195 s
@@ -826,6 +833,10 @@ class Passage:
     end_check_at: float | None = None
     end_check_attempts: int = 0
     audd_hole_skips: int = 0  # AudD samples skipped in a row for stream holes
+    identified_locally: bool = False  # by the stored plays, not by AudD
+    # (track id, plays per song-position bucket) of the other plays, read once per track
+    coverage: tuple[int, dict[int, int]] | None = None
+    skipped_windows: int = 0  # windows not learned: their part of the song was learned enough
 
     @property
     def short_id(self) -> str:
@@ -1823,6 +1834,7 @@ class RecognitionEngine:
                 self._commit_pending_length()
         passage.track_id = track_id
         passage.metadata = metadata
+        passage.identified_locally = via == "local"
         passage.confirmer.reset()
         passage.next_learn_at = passage.seconds + LEARN_INTERVAL_SECONDS
         if via == "local" and not _positive(duration) and self._audd is not None:
@@ -2035,10 +2047,11 @@ class RecognitionEngine:
 
     async def _learn(self, passage: Passage, pcm: bytes, window_end: float) -> None:
         try:
-            hashes = await self._fingerprint(pcm, self._divisor(window_end))
-            await self._store_reference(passage, hashes, window_end, await self._holes(pcm))
-            if passage.position_lookups_left > 0 and self._is_current(passage):
-                await self._decide_position(passage, hashes, window_end)
+            if not await self._learned_enough(passage, window_end):
+                hashes = await self._fingerprint(pcm, self._divisor(window_end))
+                await self._store_reference(passage, hashes, window_end, await self._holes(pcm))
+                if passage.position_lookups_left > 0 and self._is_current(passage):
+                    await self._decide_position(passage, hashes, window_end)
             if self._duration_check_due(passage, window_end):
                 await self._check_duration(passage, pcm, window_end)
             elif self._title_check_due(passage):
@@ -2049,6 +2062,43 @@ class RecognitionEngine:
             raise
         except Exception:
             self.logger.exception("Could not learn window (passage %s)", passage.short_id)
+
+    async def _learned_enough(self, passage: Passage, window_end: float) -> bool:
+        """
+        Return whether this window's part of the song is learned enough (see SKIP_LEARNED_PARTS).
+
+        The part is the 6 s bucket of the window start's song position, as prune_track judges it.
+        """
+        track_id = passage.track_id
+        if (
+            not SKIP_LEARNED_PARTS
+            or track_id is None
+            or not passage.identified_locally
+            or not passage.song_start_exact
+            or passage.song_start_at is None
+            or passage.position_lookups_left > 0  # deciding the position needs the fingerprints
+        ):
+            return False
+        if passage.coverage is None or passage.coverage[0] != track_id:
+            coverage = await self._run_blocking(
+                self._db.play_coverage, track_id, passage.id, float(LEARN_INTERVAL_SECONDS)
+            )
+            if not self._is_current(passage) or passage.track_id != track_id:
+                return False
+            passage.coverage = (track_id, coverage)
+        start = max(0.0, window_end - SAMPLE_SECONDS)
+        bucket = round((start - passage.song_start_at) / LEARN_INTERVAL_SECONDS)
+        if passage.coverage[1].get(bucket, 0) < MAX_PLAYS_PER_TRACK:
+            return False
+        passage.skipped_windows += 1
+        if passage.skipped_windows == 1:
+            self.logger.info(
+                "Passage %s: not learning the parts of %s that %d earlier plays already cover",
+                passage.short_id,
+                describe(passage.metadata),
+                MAX_PLAYS_PER_TRACK,
+            )
+        return True
 
     async def _decide_position(  # noqa: C901 - guarded after each await
         self, passage: Passage, query: Fingerprints, window_end: float
@@ -2415,6 +2465,9 @@ class RecognitionEngine:
                 passage.short_id,
             )
         windows = [(end, hashes) for end, hashes in within if self._storable(passage, hashes)]
+        windows = [
+            (end, hashes) for end, hashes in windows if not await self._learned_enough(passage, end)
+        ]
         if not windows or not self._is_current(passage) or passage.track_id is None:
             return
         results = await self._run_blocking(
