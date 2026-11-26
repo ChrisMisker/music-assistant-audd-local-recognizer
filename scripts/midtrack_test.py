@@ -86,7 +86,14 @@ def _cases(folder: Path, drops: int, listen: int, rng: np.random.Generator) -> l
             continue
         oracle = Oracle(log)
         session_start = datetime.strptime(session, "%Y%m%d-%H%M%S")  # noqa: DTZ007
-        known = _known_tracks(db)
+        try:
+            known = _known_tracks(db)
+        except sqlite3.DatabaseError as err:  # a broken copy (20261123-093525): skip the session
+            print(
+                f"{folder.name}/{session}: database copy unreadable ({err}), skipped",
+                file=sys.stderr,
+            )
+            continue
         same = _same_track(folder)
         for start, end, title in oracle.spans:
             names = [name for name, _ in known if same(title, name)]
