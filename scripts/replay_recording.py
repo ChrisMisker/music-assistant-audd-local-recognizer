@@ -221,7 +221,12 @@ def override_engine_constant(assignment: str) -> None:
     if not name.isupper() or name not in constants or not value:
         sys.exit(f"--set {assignment}: not an engine constant (NAME=VALUE)")
     current = constants[name]
-    if isinstance(current, bool) or not isinstance(current, int | float):
+    if isinstance(current, bool):
+        if value.lower() not in {"true", "false"}:
+            sys.exit(f"--set {assignment}: {name} is true or false")
+        constants[name] = value.lower() == "true"
+        return
+    if not isinstance(current, int | float):
         sys.exit(f"--set {assignment}: {name} is not a number")
     constants[name] = type(current)(float(value)) if isinstance(current, int) else float(value)
 

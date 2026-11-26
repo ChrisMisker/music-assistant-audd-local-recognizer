@@ -139,6 +139,18 @@ VARIANTS = [
         ["STRONG_VOTES=6"],
         needle_drops=True,
     ),
+    Variant(
+        "relearn-known",
+        "a local identification learns parts that two plays already cover (0.10 behaviour)",
+        ["SKIP_LEARNED_PARTS=false"],
+        needle_drops=True,
+    ),
+    Variant(
+        "learn-every-12s",
+        "learn a 12 s window every 12 s, not every 6 s (no overlap; prune buckets 12 s too)",
+        ["LEARN_INTERVAL_SECONDS=12"],
+        needle_drops=True,
+    ),
 ]
 
 MARKERS = {
