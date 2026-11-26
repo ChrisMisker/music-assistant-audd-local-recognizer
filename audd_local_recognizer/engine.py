@@ -31,7 +31,7 @@ import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .audd_client import AudDError, AudDNoMatch, parse_timecode
 from .database import ALIASES, DURATION_SOURCE, SONG_STARTS, track_key
@@ -51,7 +51,7 @@ from .fingerprints import (
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Awaitable, Callable, Coroutine
+    from collections.abc import Awaitable, Callable, Coroutine, Iterator
     from contextlib import AbstractContextManager
 
     from .database import FingerprintDatabase, LocalLookup, MatchRow
@@ -455,6 +455,32 @@ def evidence_position(
     return position, support
 
 
+# One shift bin of one play: its hashes, each followed by the lookups that saw it there as a bit
+# mask (bit n = lookup n): (hash, mask, hash, mask, ...). A tuple of strings and ints, not a dict:
+# Python's garbage collector stops tracking such a tuple, while it walks every dict on every full
+# collection. A long unknown passage holds ~1 bin per shared hash (57,000 after 53 lookups of the
+# Bee Gees live side, 2026-11-26): as dicts they made a full collection ~2x as slow (0.39 s
+# stall on the HA Blue, 2026-11-25). Nearly every bin holds a single hash, so a scan is cheap.
+Bin = tuple[str | int, ...]
+
+
+def _with_lookup(seen: Bin | None, fp_hash: str, bit: int) -> Bin:
+    """Return the bin with fp_hash marked as seen by the lookup of bit."""
+    if seen is None:
+        return (fp_hash, bit)
+    for index in range(0, len(seen), 2):
+        if seen[index] == fp_hash:
+            return (*seen[: index + 1], cast("int", seen[index + 1]) | bit, *seen[index + 2 :])
+    return (*seen, fp_hash, bit)
+
+
+def _bin_pairs(seen: Bin) -> Iterator[tuple[str, int]]:
+    """Yield (hash, lookups mask) of one bin."""
+    return zip(
+        cast("tuple[str, ...]", seen[0::2]), cast("tuple[int, ...]", seen[1::2]), strict=True
+    )
+
+
 def _strongest_center(
     counted: dict[int, tuple[int, int, int, int, int]], min_ordinary: int, large: int | None
 ) -> int | None:
@@ -492,10 +518,10 @@ class TimelineEvidence:
         # the event loop, 2026-11-25); the lock keeps two calls from interleaving
         self._lock = threading.Lock()
         self.lookups = 0
-        # (track_id, reference passage) -> shift bin -> hash -> lookups that saw it there, as a
-        # bit mask (bit n = lookup n): plain ints, not millions of small sets that Python's
-        # garbage collector must walk (full collections of ~0.5-0.9 s on the HA Blue, 2026-11-25)
-        self._bins: dict[tuple[int, str], dict[int, dict[str, int]]] = {}
+        # (track_id, reference passage) -> shift bin -> its hashes and the lookups that saw them
+        # (see Bin): plain ints and tuples, not small sets or dicts that Python's garbage
+        # collector must walk (full collections of ~0.5-0.9 s on the HA Blue, 2026-11-25)
+        self._bins: dict[tuple[int, str], dict[int, Bin]] = {}
         # hashes only a dense (fast start) window holds, not an ordinary one
         self._dense_only: set[str] = set()
         # hashes of ordinary (not dense) lookups: one of them turning dense-only later would
@@ -568,8 +594,7 @@ class TimelineEvidence:
                     self._order = None
                 shift_bin = round(shift / COHERENCE_BIN_SECONDS)
                 self._changed.setdefault(key, set()).add(shift_bin)
-                seen = bins.setdefault(shift_bin, {})
-                seen[row.fingerprint_hash] = seen.get(row.fingerprint_hash, 0) | bit
+                bins[shift_bin] = _with_lookup(bins.get(shift_bin), row.fingerprint_hash, bit)
 
     def _forget_counts(self) -> None:
         self._counted.clear()
@@ -622,7 +647,7 @@ class TimelineEvidence:
         )
 
     def _count(
-        self, track: int, passage_id: str, bins: dict[int, dict[str, int]]
+        self, track: int, passage_id: str, bins: dict[int, Bin]
     ) -> dict[int, tuple[int, int, int, int, int]]:
         """Return the clusters of one play per center, recounting only around changed bins."""
         key = (track, passage_id)
@@ -645,8 +670,9 @@ class TimelineEvidence:
         for center in centers:
             hashes: dict[str, int] = {}
             for index in range(center - COHERENCE_BINS, center + COHERENCE_BINS + 1):
-                for fp_hash, seen in bins.get(index, {}).items():
-                    hashes[fp_hash] = hashes.get(fp_hash, 0) | seen
+                if (seen_bin := bins.get(index)) is not None:
+                    for fp_hash, seen in _bin_pairs(seen_bin):
+                        hashes[fp_hash] = hashes.get(fp_hash, 0) | seen
             union = 0
             latest = 0
             for seen in hashes.values():
@@ -673,9 +699,9 @@ class TimelineEvidence:
             if track != track_id or isinstance(start, bool) or not isinstance(start, int | float):
                 continue
             offset = round(float(start) / COHERENCE_BIN_SECONDS)
-            for shift_bin, hashes in bins.items():
+            for shift_bin, seen_bin in bins.items():
                 target = merged.setdefault(offset - shift_bin, {})
-                for fp_hash, seen in hashes.items():
+                for fp_hash, seen in _bin_pairs(seen_bin):
                     target[passage_id, fp_hash] = target.get((passage_id, fp_hash), 0) | seen
         clusters: list[tuple[int, int, int]] = []
         for center in sorted(merged):
