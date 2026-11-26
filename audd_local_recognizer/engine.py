@@ -247,10 +247,6 @@ MAX_PLAYS_PER_TRACK = 2
 # play again. An AudD identification still learns everything: the stored plays did not recognize
 # this audio (another pressing, a worn stylus, another speed) (user's choice, 2026-11-26).
 SKIP_LEARNED_PARTS = True
-# ...but only when the stored plays recognized the passage within this many seconds: a slow local
-# hit suggests they no longer match this audio well (a needle drop of Foreigner Suite at 30 s with
-# 2 votes, 2026-11-20), so it learns and refreshes them. Infinite = no limit (being measured).
-SKIP_LEARNED_MAX_HIT_SECONDS = float("inf")
 MIN_UNIQUE_COVERAGE_SECONDS = 30
 # Where in the song a local match is. A loop-based track repeats itself, so a weak match can be
 # right about the track and wrong about the position (2026-11-19, Hard Day: song start -195 s
@@ -838,7 +834,6 @@ class Passage:
     end_check_attempts: int = 0
     audd_hole_skips: int = 0  # AudD samples skipped in a row for stream holes
     identified_locally: bool = False  # by the stored plays, not by AudD
-    identified_at: float = 0.0  # passage seconds at the identification
     # (track id, plays per song-position bucket) of the other plays, read once per track
     coverage: tuple[int, dict[int, int]] | None = None
     skipped_windows: int = 0  # windows not learned: their part of the song was learned enough
@@ -1840,7 +1835,6 @@ class RecognitionEngine:
         passage.track_id = track_id
         passage.metadata = metadata
         passage.identified_locally = via == "local"
-        passage.identified_at = passage.seconds
         passage.confirmer.reset()
         passage.next_learn_at = passage.seconds + LEARN_INTERVAL_SECONDS
         if via == "local" and not _positive(duration) and self._audd is not None:
@@ -2080,7 +2074,6 @@ class RecognitionEngine:
             not SKIP_LEARNED_PARTS
             or track_id is None
             or not passage.identified_locally
-            or passage.identified_at > SKIP_LEARNED_MAX_HIT_SECONDS
             or not passage.song_start_exact
             or passage.song_start_at is None
             or passage.position_lookups_left > 0  # deciding the position needs the fingerprints

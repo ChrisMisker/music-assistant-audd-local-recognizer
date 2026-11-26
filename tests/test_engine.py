@@ -1686,13 +1686,3 @@ async def test_learning_known_parts_can_be_switched_back_on(
     h = make_harness(durations={1: 120})
     _, _, third = await _three_plays(h)
     assert [p for _, p in h.references()].count(third) > 0
-
-
-async def test_a_slow_local_hit_still_learns_known_parts(
-    make_harness: Any, monkeypatch: Any
-) -> None:
-    """A local hit later than SKIP_LEARNED_MAX_HIT_SECONDS refreshes the plays."""
-    monkeypatch.setattr(eng, "SKIP_LEARNED_MAX_HIT_SECONDS", 6.0)  # every hit here is at >= 12 s
-    h = make_harness(durations={1: 120})
-    _, _, third = await _three_plays(h)
-    assert [p for _, p in h.references()].count(third) > 0

@@ -146,16 +146,6 @@ VARIANTS = [
         needle_drops=True,
     ),
     Variant(
-        "skip-if-hit-18s",
-        "re-learn known parts unless the local hit came within 18 s",
-        ["SKIP_LEARNED_MAX_HIT_SECONDS=18"],
-    ),
-    Variant(
-        "skip-if-hit-24s",
-        "re-learn known parts unless the local hit came within 24 s",
-        ["SKIP_LEARNED_MAX_HIT_SECONDS=24"],
-    ),
-    Variant(
         "learn-every-12s",
         "learn a 12 s window every 12 s, not every 6 s (no overlap; prune buckets 12 s too)",
         ["LEARN_INTERVAL_SECONDS=12"],
