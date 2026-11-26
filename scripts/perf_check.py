@@ -1,0 +1,256 @@
+"""
+Time the provider's heavy work where it runs: inside the Music Assistant container.
+
+    python3 perf_check.py [--db PATH] [--json]
+
+Runs with the container's own Python against the installed provider (deploy-to-ma.sh does
+this after installing). Measures, on 12 s of synthetic music in the real Sendspin format
+(48 kHz, 2 ch, f32le):
+
+- fingerprint 1/16 (lookups after 30 s, learning) and 1/4 (fast start), resampling included;
+- the AudD sample (WAV encoding with a speed correction);
+- the longest time a 1 ms ticker thread waited for the GIL during that work: MA's event loop
+  shares the GIL, and a wait > ~75 ms lets Sendspin put 100 ms of silence into the source;
+- with --db: lookups of stored reference windows against the real database, READ-ONLY
+  (sqlite mode=ro; nothing is written, no schema check or migration runs).
+
+Prints one line per measurement and a WARN line for every budget it exceeds. Exits 0 either
+way (a warning, not a failed deploy). Synthetic audio gives timing, never recognition results.
+Runs at low priority (nice 15) and takes ~20-40 s on the HA Blue; deploy only when nothing plays.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import sqlite3
+import statistics
+import sys
+import threading
+import time
+from contextlib import closing, contextmanager
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+RATE = 48000
+WINDOW_SECONDS = 12
+RUNS = 5
+LOOKUPS = 8
+# Budgets for the HA Blue (ODROID-N2+), about 1.5x what it measured on 2026-11-26 (fingerprint
+# 1/16 max 579 ms, 1/4 489 ms, AudD sample 65 ms, warm lookup 123 ms, GIL wait 6 ms). The GIL
+# budget is absolute: MA's loop must never wait anywhere near Sendspin's ~75 ms.
+BUDGETS_MS = {
+    "fingerprint 1/16": 900.0,
+    "fingerprint 1/4": 900.0,
+    "audd sample": 150.0,
+    "lookup": 300.0,
+    "gil wait": 50.0,
+}
+
+
+def _package() -> tuple[Any, Any, Any]:
+    """Import the installed provider (in MA) or the local package (on the Mac)."""
+    repo = Path(__file__).resolve().parent.parent if "__file__" in globals() else None
+    if repo is not None and (repo / "audd_local_recognizer").is_dir():
+        sys.path.append(str(repo))
+    for base in ("music_assistant.providers.audd_local_recognizer", "audd_local_recognizer"):
+        try:
+            fingerprints = importlib.import_module(f"{base}.fingerprints")
+            database = importlib.import_module(f"{base}.database")
+            provider_version = _version(base)
+        except ModuleNotFoundError:
+            continue
+        return fingerprints, database, provider_version
+    msg = "audd_local_recognizer not found (run inside the MA container or the repo)"
+    raise SystemExit(msg)
+
+
+def _version(base: str) -> str:
+    try:
+        return str(importlib.import_module(f"{base}.provider").VERSION)
+    except Exception:  # noqa: BLE001 - provider.py needs MA; the version is only informative
+        return "?"
+
+
+def synthetic_music(seconds: float, seed: int = 0) -> bytes:
+    """
+    Return deterministic music-like audio as 48 kHz stereo f32le.
+
+    Chords that change every 0.5 s with harmonics, a decaying envelope per note and a little
+    noise, so Panako finds about as many peaks as in real music (pure noise gives more).
+    """
+    rng = np.random.default_rng(seed)
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    out = np.zeros(n)
+    step = RATE // 2
+    for start in range(0, n, step):
+        seg = slice(start, min(n, start + step))
+        local = t[seg] - t[start]
+        envelope = np.exp(-3.0 * local)
+        for _ in range(3):
+            f0 = 110.0 * 2 ** (rng.integers(0, 36) / 12)
+            for harmonic in range(1, 6):
+                out[seg] += envelope * np.sin(2 * np.pi * f0 * harmonic * local) / harmonic
+    out += rng.normal(0, 0.02, n)
+    out *= 0.25 / np.max(np.abs(out))
+    stereo = np.repeat(out.astype("<f4")[:, None], 2, axis=1)
+    return stereo.tobytes()
+
+
+class GilTicker:
+    """A thread that sleeps 1 ms in a loop and records its longest extra wait."""
+
+    def __init__(self) -> None:
+        """Prepare the thread (started by running())."""
+        self.worst = 0.0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        last = time.perf_counter()
+        while not self._stop.is_set():
+            time.sleep(0.001)
+            now = time.perf_counter()
+            self.worst = max(self.worst, now - last - 0.001)
+            last = now
+
+    @contextmanager
+    def running(self) -> Iterator[GilTicker]:
+        """Tick while the block runs."""
+        self._thread.start()
+        try:
+            yield self
+        finally:
+            self._stop.set()
+            self._thread.join()
+
+
+def timed(func: Callable[[], Any], runs: int) -> list[float]:
+    """Return the duration in ms of each run."""
+    durations = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        func()
+        durations.append((time.perf_counter() - start) * 1000)
+    return durations
+
+
+def read_only_database(database: Any, path: Path) -> Any:
+    """Return a FingerprintDatabase on path that can only read (no schema init, no writes)."""
+
+    class ReadOnly(database.FingerprintDatabase):  # type: ignore[misc]
+        def __init__(self, db_path: Path) -> None:
+            self.path = db_path
+
+        @contextmanager
+        def _transaction(self) -> Iterator[sqlite3.Connection]:
+            uri = f"file:{self.path}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=30)) as db:
+                yield db
+
+    return ReadOnly(path)
+
+
+def stored_windows(path: Path, count: int) -> list[dict[str, list[int]]]:
+    """Return `count` stored reference windows spread over the database, as lookup queries."""
+    uri = f"file:{path}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=30)) as db:
+        ids = [int(r[0]) for r in db.execute("SELECT id FROM reference_windows ORDER BY id")]
+        if not ids:
+            return []
+        picks = [ids[i * len(ids) // count] for i in range(count)]
+        queries = []
+        for ref in picks:
+            query: dict[str, list[int]] = {}
+            for fp_hash, position in db.execute(
+                "SELECT fingerprint_hash, position FROM landmarks WHERE reference_id=?", (ref,)
+            ):
+                query.setdefault(str(fp_hash), []).append(int(position))
+            queries.append(query)
+        return queries
+
+
+def main() -> int:
+    """Run the measurements and print them."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--db", type=Path, help="fingerprint database to look up in (read-only)")
+    parser.add_argument("--json", action="store_true", help="also print the results as JSON")
+    args = parser.parse_args()
+    os.nice(15)
+
+    fingerprints, database, version = _package()
+    fmt = fingerprints.PcmFormat(sample_rate=RATE, channels=2, sample_width=4, content_type="f32le")
+    pcm = synthetic_music(WINDOW_SECONDS)
+    results: dict[str, Any] = {"provider": version, "python": sys.version.split()[0]}
+
+    start = time.perf_counter()
+    fingerprints.warm_up()  # the imports (scipy ~2 s on the HA Blue), as the provider does
+    results["warm up ms"] = round((time.perf_counter() - start) * 1000)
+
+    hashes = {}
+    with GilTicker().running() as ticker:
+        for divisor, name in ((16, "fingerprint 1/16"), (4, "fingerprint 1/4")):
+            results[name] = timed(partial(fingerprints.fingerprint_window, pcm, fmt, divisor), RUNS)
+            hashes[name] = len(fingerprints.fingerprint_window(pcm, fmt, divisor))
+        results["audd sample"] = timed(lambda: fingerprints.pcm_to_wav(pcm, fmt, -1.5), RUNS)
+        if args.db is not None:
+            db = read_only_database(database, args.db)
+            queries = stored_windows(args.db, LOOKUPS)
+            if queries:  # the first lookup reads cold pages from disk (~0.5 s): no budget
+                begin = time.perf_counter()
+                db.lookup(queries[-1])
+                results["lookup cold ms"] = round((time.perf_counter() - begin) * 1000)
+            rows: list[int] = []
+            durations = []
+            for query in queries:
+                begin = time.perf_counter()
+                rows.append(len(db.lookup(query).rows))
+                durations.append((time.perf_counter() - begin) * 1000)
+            results["lookup"] = durations
+            results["lookup rows"] = rows
+    results["gil wait"] = [ticker.worst * 1000]
+    results["hashes"] = hashes
+    return report(results, json_too=args.json)
+
+
+def report(results: dict[str, Any], *, json_too: bool) -> int:
+    """Print the results and a WARN line per budget overrun; return the exit code (always 0)."""
+    hashes = results["hashes"]
+    version = results["provider"]
+    cold = results.get("lookup cold ms")
+    print(
+        f"provider v{version}, Python {results['python']}, warm-up {results['warm up ms']} ms"
+        + ("" if cold is None else f", first (cold) lookup {cold} ms")
+    )
+    warnings = 0
+    for name, budget in BUDGETS_MS.items():
+        values = results.get(name)
+        if not values:
+            continue
+        median, worst = statistics.median(values), max(values)
+        extra = f" ({hashes[name]} hashes)" if name in hashes else ""
+        if name == "lookup":
+            extra = f" (rows per lookup: median {statistics.median(results['lookup rows']):.0f})"
+        print(
+            f"  {name:17} median {median:7.1f} ms  max {worst:7.1f} ms  budget {budget:.0f}{extra}"
+        )
+        if worst > budget:
+            warnings += 1
+            print(f"WARN: {name} took {worst:.0f} ms, over its budget of {budget:.0f} ms")
+    if json_too:
+        print(json.dumps(results))
+    print("perf check: OK" if not warnings else f"perf check: {warnings} over budget")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

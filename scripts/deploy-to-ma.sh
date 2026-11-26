@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Deploy the local working tree to the Music Assistant Nightly add-on on Home Assistant.
 #
-#   scripts/deploy-to-ma.sh [--skip-checks] [--restart] [--logs]
+#   scripts/deploy-to-ma.sh [--skip-checks] [--skip-perf] [--restart] [--logs]
 #
 # 1. run local tests + ruff (unless --skip-checks)
 # 2. copy the source to $REMOTE_SRC on the HA host
 # 3. replace ONLY the audd_local_recognizer provider directory inside the MA container
 # 4. py_compile + import the provider with the container's own Python (real MA runtime)
-# 5. optionally restart the MA container and follow the provider logs
+# 5. perf check on the host (scripts/perf_check.py, unless --skip-perf): time fingerprinting, the
+#    AudD sample, read-only lookups in the real database and the worst GIL wait against budgets;
+#    a budget overrun is a warning, not a failure (~30 s at nice 15; deploy when nothing plays)
+# 6. optionally restart the MA container and follow the provider logs
 #
 # Never touches the fingerprint database, MA core, other providers, or GitHub.
 # NOTE: the provider lives in the container's site-packages, so an add-on update or
@@ -15,13 +18,14 @@
 
 source "$(dirname "$0")/_common.sh"
 
-SKIP_CHECKS=0 RESTART=0 LOGS=0
+SKIP_CHECKS=0 SKIP_PERF=0 RESTART=0 LOGS=0
 for arg in "$@"; do
   case "$arg" in
     --skip-checks) SKIP_CHECKS=1 ;;
+    --skip-perf) SKIP_PERF=1 ;;
     --restart) RESTART=1 ;;
     --logs) LOGS=1 ;;
-    -h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,18p' "$0"; exit 0 ;;
     *) die "unknown option: $arg" ;;
   esac
 done
@@ -74,6 +78,13 @@ try:
 except ImportError:
     print("WARNING: audalign not installed yet (MA installs manifest requirements on load)")
 PY
+
+if [[ $SKIP_PERF == 0 ]]; then
+  log "Perf check on $HA_HOST (installed provider, read-only database lookups)"
+  remote "$DOCKER exec -i '$MA_CONTAINER' '$CONTAINER_PY' - \
+    --db '$MA_DATA_DIR/$PACKAGE/fingerprints.sqlite3'" < scripts/perf_check.py \
+    || warn "perf check failed to run (the deploy itself is done)"
+fi
 
 if [[ $RESTART == 1 ]]; then
   log "Restarting $MA_CONTAINER"
