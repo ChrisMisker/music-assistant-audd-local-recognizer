@@ -152,6 +152,24 @@ VARIANTS = [
         needle_drops=True,
     ),
     Variant(
+        "moments-2",
+        "a strong single window needs votes from >= 2 distinct moments",
+        ["STRONG_MIN_MOMENTS=2"],
+        needle_drops=True,
+    ),
+    Variant(
+        "moments-3",
+        "a strong single window needs votes from >= 3 distinct moments",
+        ["STRONG_MIN_MOMENTS=3"],
+        needle_drops=True,
+    ),
+    Variant(
+        "moments-4",
+        "a strong single window needs votes from >= 4 distinct moments",
+        ["STRONG_MIN_MOMENTS=4"],
+        needle_drops=True,
+    ),
+    Variant(
         "postpone-4",
         "AudD is postponed only for a local candidate with >= 4 votes (not 3)",
         ["POSTPONE_MIN_VOTES=4"],
