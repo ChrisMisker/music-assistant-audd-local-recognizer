@@ -84,6 +84,8 @@ if [[ $SKIP_PERF == 0 ]]; then
   remote "$DOCKER exec -i '$MA_CONTAINER' '$CONTAINER_PY' - \
     --db '$MA_DATA_DIR/$PACKAGE/fingerprints.sqlite3'" < scripts/perf_check.py \
     || warn "perf check failed to run (the deploy itself is done)"
+  # After an add-on update audalign arrives only when MA loads the provider; then rerun:
+  #   scripts/deploy-to-ma.sh --skip-checks   (or pipe scripts/perf_check.py into the container)
 fi
 
 if [[ $RESTART == 1 ]]; then

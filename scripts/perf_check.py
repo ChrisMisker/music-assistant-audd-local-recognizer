@@ -193,7 +193,14 @@ def main() -> int:
     results: dict[str, Any] = {"provider": version, "python": sys.version.split()[0]}
 
     start = time.perf_counter()
-    fingerprints.warm_up()  # the imports (scipy ~2 s on the HA Blue), as the provider does
+    try:
+        fingerprints.warm_up()  # the imports (scipy ~2 s on the HA Blue), as the provider does
+    except ModuleNotFoundError as err:
+        # A new container (add-on update) has no audalign until MA loads the provider and
+        # installs the manifest requirements.
+        print(f"perf check skipped: {err.name} is not installed yet (MA installs it when the")
+        print("provider loads; run the check again after the restart)")
+        return 0
     results["warm up ms"] = round((time.perf_counter() - start) * 1000)
 
     hashes = {}
