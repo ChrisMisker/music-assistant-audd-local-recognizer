@@ -152,6 +152,18 @@ VARIANTS = [
         needle_drops=True,
     ),
     Variant(
+        "postpone-4",
+        "AudD is postponed only for a local candidate with >= 4 votes (not 3)",
+        ["POSTPONE_MIN_VOTES=4"],
+        needle_drops=True,
+    ),
+    Variant(
+        "postpone-5",
+        "AudD is postponed only for a local candidate with >= 5 votes (not 3)",
+        ["POSTPONE_MIN_VOTES=5"],
+        needle_drops=True,
+    ),
+    Variant(
         "count-all-lookups",
         "a lookup that only finds hashes seen before still counts as a confirming lookup (0.10)",
         ["COUNT_NEW_HASHES_ONLY=false"],
