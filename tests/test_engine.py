@@ -1738,7 +1738,26 @@ async def test_early_lookups_store_no_short_windows_and_wait_for_audd(
     assert counts == {12}  # only full 12 s windows became references
 
 
-async def test_early_lookups_are_off_by_default(make_harness: Any) -> None:
+def test_early_lookups_are_on_by_default() -> None:
+    import ast  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    # read the shipped values from the source: the harness switches them off for the other tests
+    tree = ast.parse(Path(eng.__file__).read_text(encoding="utf-8"))
+    shipped = {
+        target.id: ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name) and target.id.startswith("EARLY_LOOKUP_")
+    }
+    assert shipped == {"EARLY_LOOKUP_FIRST_SECONDS": 4.0, "EARLY_LOOKUP_INTERVAL_SECONDS": 4.0}
+
+
+async def test_early_lookups_can_be_switched_off(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(eng, "EARLY_LOOKUP_FIRST_SECONDS", float(eng.SAMPLE_SECONDS))
     h = make_harness()
     await h.play(1, 11)
     assert h.windows == []

@@ -63,8 +63,10 @@ LOCAL_INTERVAL_SECONDS = 6
 # buffered, from EARLY_LOOKUP_FIRST_SECONDS every EARLY_LOOKUP_INTERVAL_SECONDS, on all of its
 # audio so far. The normal schedule (12 s, then every 6 s) and AudD's are unchanged. Short
 # windows are never stored as references (the 12 s window covers them). Equal to SAMPLE_SECONDS
-# switches it off.
-EARLY_LOOKUP_FIRST_SECONDS = 12.0
+# switches it off. Chain run from an empty DB (2026-11-27, 63 recordings): at 4 and 8 s, 130 of
+# 290 local identifications came before 12 s (52 at 4 s), 2 AudD calls fewer, the highest
+# accidental vote and the needle-drop test unchanged; 3/6/9 s and 6 s alone cost 2 needle drops.
+EARLY_LOOKUP_FIRST_SECONDS = 4.0
 EARLY_LOOKUP_INTERVAL_SECONDS = 4.0
 LEARN_INTERVAL_SECONDS = 6  # 12 s windows every 6 s: overlap is intentional (replay coverage)
 # Stop learning a passage after this long. Guards against learning the next track under

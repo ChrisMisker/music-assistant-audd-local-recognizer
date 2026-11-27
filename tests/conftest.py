@@ -68,6 +68,12 @@ def _window_work_stays_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> No
         monkeypatch.setattr(eng, name, guarded)
 
 
+@pytest.fixture(autouse=True)
+def _first_lookup_at_12_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most tests time their steps from the first full window: early lookups (0.11) stay off."""
+    monkeypatch.setattr(eng, "EARLY_LOOKUP_FIRST_SECONDS", float(eng.SAMPLE_SECONDS))
+
+
 def music(song: int, second: int) -> bytes:
     """One second of 'music' for a song, identifiable by the fake fingerprinter."""
     return np.full(RATE, 1000 * song + second, dtype="<i2").tobytes()
