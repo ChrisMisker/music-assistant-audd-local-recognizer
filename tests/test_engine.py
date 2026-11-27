@@ -814,7 +814,10 @@ async def test_audd_is_postponed_only_for_a_promising_candidate(make_harness: An
     assert not await h.engine._postpone_audd(passage)
     passage.confirmer.consider(_candidate(7, 2, 1.0))  # 2 votes: accidental ones reach that
     assert not await h.engine._postpone_audd(passage)
-    passage.confirmer.consider(_candidate(7, 3, 1.0))  # a promising candidate
+    passage.confirmer.consider(_candidate(7, 3, 1.0))  # 3: rarely paid off live (2026-11-27)
+    assert not await h.engine._postpone_audd(passage)
+    passage.confirmer = MatchConfirmer()  # (a second credible one would identify the passage)
+    passage.confirmer.consider(_candidate(7, 4, 1.0))  # a promising candidate
     assert await h.engine._postpone_audd(passage)
     assert await h.engine._postpone_audd(passage)
     assert not await h.engine._postpone_audd(passage)  # at most MAX_AUDD_POSTPONES per passage

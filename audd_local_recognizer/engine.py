@@ -175,7 +175,11 @@ AUDD_SPEED_PATTERN = (0, -1, 0, 1)
 # >= POSTPONE_MIN_VOTES), wait one more lookup for local confirmation instead of spending an AudD
 # call. At most MAX_AUDD_POSTPONES times per passage. Offline on real vinyl (Barry White replay):
 # genuine candidates at 24 s had 3 votes, accidental ones up to 2, so 2 postponed for nothing.
-POSTPONE_MIN_VOTES = 3
+# Raised to 4 (2026-11-27, user's choice): in the live logs since 2026-11-20 a 3-vote postponement
+# led to a local identification ~5 times in 76 and delayed ~58 AudD identifications by 6-12 s; a
+# chain run over 66 recordings: postponements 119 -> 25, those tracks ~6 s sooner, +5 AudD calls
+# (+1.2 %), no extra wrong name, needle drops unchanged. (The soft-tail rule below shares it.)
+POSTPONE_MIN_VOTES = 4
 MAX_AUDD_POSTPONES = 2
 # Stream holes (runs of exact digital zeros: audio lost between source and MA) can defeat AudD. In
 # 318 real AudD samples (2026-11-19..23) of tracks AudD knows, the hit rate was 64 % with no hole,
