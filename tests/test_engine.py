@@ -192,7 +192,11 @@ def test_evidence_at_random_shifts_never_adds_up() -> None:
 
 
 def test_a_hash_counts_once_per_cluster() -> None:
-    """Overlapping windows (and overlapping references) see the same hash again: one vote."""
+    """
+    Overlapping windows (and overlapping references) see the same hash again: one vote.
+
+    And the second lookup found nothing new, so it does not count as a confirming lookup.
+    """
     evidence = TimelineEvidence(frame_seconds=1.0)
     for query_start in (0.0, 6.0):  # the hash at passage time 8 s is in both windows
         position = int(8 - query_start)
@@ -200,7 +204,23 @@ def test_a_hash_counts_once_per_cluster() -> None:
         evidence.add({"same": [position]}, rows, query_start)
     best = evidence.best()
     assert best is not None
-    assert (best.votes, best.lookups) == (1, 2)
+    assert (best.votes, best.lookups) == (1, 1)
+
+
+def test_a_window_that_holds_an_earlier_one_confirms_nothing() -> None:
+    """Early lookups at 4 and 8 s: the 8 s window finds the 4 s window's hashes again."""
+    evidence = TimelineEvidence(frame_seconds=1.0)
+    rows = [MatchRow(f"h{t}", t + 50, 1, "ref", 0.0) for t in range(3)]
+    evidence.add({f"h{t}": [t] for t in range(3)}, rows, 0.0)  # 0-4 s
+    evidence.add({f"h{t}": [t] for t in range(3)}, rows, 0.0)  # 0-8 s: the same three again
+    best = evidence.best()
+    assert best is not None
+    assert (best.votes, best.lookups) == (3, 1)
+    rows.append(MatchRow("h6", 56, 1, "ref", 0.0))  # a hash from the new audio
+    evidence.add({**{f"h{t}": [t] for t in range(3)}, "h6": [6]}, rows, 0.0)
+    best = evidence.best()
+    assert best is not None
+    assert (best.votes, best.lookups) == (4, 2)
 
 
 def test_evidence_is_kept_apart_per_reference_passage_and_track() -> None:

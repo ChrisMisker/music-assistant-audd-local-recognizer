@@ -42,7 +42,7 @@ def _reference_clusters(
                     hashes.setdefault(fp_hash, set()).update(seen)
             result.setdefault(key, {})[center] = (
                 len(hashes),
-                len(set().union(*hashes.values())),
+                len({min(seen) for seen in hashes.values()}),  # lookups that found new hashes
                 sum(1 for seen in hashes.values() if lookups in seen),
                 sum(1 for fp_hash in hashes if fp_hash not in dense_only),
             )

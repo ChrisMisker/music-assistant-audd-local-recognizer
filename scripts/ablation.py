@@ -152,6 +152,18 @@ VARIANTS = [
         needle_drops=True,
     ),
     Variant(
+        "count-all-lookups",
+        "a lookup that only finds hashes seen before still counts as a confirming lookup (0.10)",
+        ["COUNT_NEW_HASHES_ONLY=false"],
+        needle_drops=True,
+    ),
+    Variant(
+        "no-early-lookups",
+        "the first lookup waits for a full 12 s window (0.10)",
+        ["EARLY_LOOKUP_FIRST_SECONDS=12"],
+        needle_drops=True,
+    ),
+    Variant(
         "early-3s",
         "faster than 12 s: an unidentified passage is also looked up at 3, 6 and 9 s",
         ["EARLY_LOOKUP_FIRST_SECONDS=3", "EARLY_LOOKUP_INTERVAL_SECONDS=3"],

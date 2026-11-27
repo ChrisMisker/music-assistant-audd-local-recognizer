@@ -225,6 +225,11 @@ COHERENT_VOTES = 6
 COHERENT_VOTES_BASE = 5
 COHERENT_LOOKUPS_PER_EXTRA_VOTE = 6
 COHERENT_LOOKUPS = 2  # from at least this many lookups (a single window is judged above)
+# A lookup counts towards those lookups only when it found hashes of the cluster that no earlier
+# lookup had found: a later window that contains an earlier one (the early lookups at 4 and 8 s
+# hold all audio so far) finds the same accidental hashes again, which is no confirmation. The
+# regression of 2026-11-27 had 2 false hits that way (3 and 5 identical votes at 4/8 s and 8/12 s).
+COUNT_NEW_HASHES_ONLY = True
 # ...and at least this many of those votes must come from ordinary (1/16) fingerprints: the dense
 # ones of fast start (1/4) make more accidental votes. Measured 2026-11-22 by looking up 318
 # recorded tracks in a database without them: 7 false hits, all with 6-7 votes at 18-42 s and at
@@ -691,8 +696,9 @@ class TimelineEvidence:
                         hashes[fp_hash] = hashes.get(fp_hash, 0) | seen
             union = 0
             latest = 0
+            new_only = COUNT_NEW_HASHES_ONLY
             for seen in hashes.values():
-                union |= seen
+                union |= seen & -seen if new_only else seen  # the lookup that found it first
                 if seen & latest_bit:
                     latest += 1
             counted[center] = (
