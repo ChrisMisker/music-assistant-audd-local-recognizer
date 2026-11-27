@@ -59,6 +59,13 @@ if TYPE_CHECKING:
 # Window and cadence (seconds of passage audio).
 SAMPLE_SECONDS = 12
 LOCAL_INTERVAL_SECONDS = 6
+# Faster than 12 s (0.11): an unidentified passage is also looked up before a full window is
+# buffered, from EARLY_LOOKUP_FIRST_SECONDS every EARLY_LOOKUP_INTERVAL_SECONDS, on all of its
+# audio so far. The normal schedule (12 s, then every 6 s) and AudD's are unchanged. Short
+# windows are never stored as references (the 12 s window covers them). Equal to SAMPLE_SECONDS
+# switches it off.
+EARLY_LOOKUP_FIRST_SECONDS = 12.0
+EARLY_LOOKUP_INTERVAL_SECONDS = 4.0
 LEARN_INTERVAL_SECONDS = 6  # 12 s windows every 6 s: overlap is intentional (replay coverage)
 # Stop learning a passage after this long. Guards against learning the next track under
 # the current identity on records without audible gaps between tracks. When the song's start is
@@ -1049,13 +1056,14 @@ class RecognitionEngine:
             window_bytes=self.window_bytes,
             evidence=TimelineEvidence(self.frame_seconds, self._timed),
             opened_at=self.stream_seconds,
+            next_local_at=min(EARLY_LOOKUP_FIRST_SECONDS, float(SAMPLE_SECONDS)),
         )
         self.passage = passage
         self.logger.info(
-            "Passage %s started (%s); first lookup after %ds of fresh audio",
+            "Passage %s started (%s); first lookup after %gs of fresh audio",
             passage.short_id,
             reason,
-            SAMPLE_SECONDS,
+            passage.next_local_at,
         )
         return passage
 
@@ -1196,6 +1204,13 @@ class RecognitionEngine:
         if self.task is not None and not self.task.done():
             return
         if not passage.window_ready:
+            if not passage.identified and passage.seconds >= passage.next_local_at:
+                passage.next_local_at = min(
+                    passage.seconds + EARLY_LOOKUP_INTERVAL_SECONDS, float(SAMPLE_SECONDS)
+                )
+                self.task = self._spawn(
+                    self._recognize(passage, bytes(passage.pcm), passage.seconds)
+                )
             return
         if passage.identified:
             if passage.learning_capped and self._end_check_due(passage, passage.seconds):
@@ -1240,7 +1255,9 @@ class RecognitionEngine:
             query = await self._fingerprint(pcm, self._divisor(window_end))
             if not self._is_current(passage):
                 return
-            if len(passage.early_windows) < MAX_EARLY_WINDOWS:
+            full = len(pcm) >= self.window_bytes  # an early lookup has less audio
+            window_start = window_end - len(pcm) / self.fmt.bytes_per_second
+            if full and len(passage.early_windows) < MAX_EARLY_WINDOWS:
                 passage.early_windows.append((window_end, query))
                 passage.early_holes[window_end] = await self._holes(pcm)
             local = await self._run_blocking(self._db.lookup, query, passage.id)
@@ -1252,7 +1269,7 @@ class RecognitionEngine:
                 passage.evidence,
                 query,
                 local.rows,
-                window_end - SAMPLE_SECONDS,
+                window_start,
                 True,  # noqa: FBT003 - a new lookup
                 dense,
             )
@@ -1264,6 +1281,8 @@ class RecognitionEngine:
             if await self._judge_local(passage, local):
                 await self._store_early_windows(passage)
                 return
+            if not full:
+                return  # AudD and the placeholder wait for the first full window
             if not await self._postpone_audd(passage):
                 await self._recognize_with_audd(passage, pcm, query, window_end)
             if self._is_current(passage) and not passage.identified:
@@ -1296,7 +1315,7 @@ class RecognitionEngine:
             found = await self._run_blocking(self._db.lookup, query, passage.id)
             if not self._is_current(passage):
                 return None
-            start = window_end - SAMPLE_SECONDS + skip / self.fmt.sample_rate
+            start = window_end - len(pcm) / self.fmt.bytes_per_second + skip / self.fmt.sample_rate
             dense = self._divisor(window_end) < DENSITY_DIVISOR
             await self._run_blocking(
                 evidence_add,

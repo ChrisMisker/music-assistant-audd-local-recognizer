@@ -151,6 +151,24 @@ VARIANTS = [
         ["LEARN_INTERVAL_SECONDS=12"],
         needle_drops=True,
     ),
+    Variant(
+        "early-3s",
+        "faster than 12 s: an unidentified passage is also looked up at 3, 6 and 9 s",
+        ["EARLY_LOOKUP_FIRST_SECONDS=3", "EARLY_LOOKUP_INTERVAL_SECONDS=3"],
+        needle_drops=True,
+    ),
+    Variant(
+        "early-4s",
+        "faster than 12 s: an unidentified passage is also looked up at 4 and 8 s",
+        ["EARLY_LOOKUP_FIRST_SECONDS=4", "EARLY_LOOKUP_INTERVAL_SECONDS=4"],
+        needle_drops=True,
+    ),
+    Variant(
+        "early-6s",
+        "faster than 12 s: an unidentified passage is also looked up at 6 s",
+        ["EARLY_LOOKUP_FIRST_SECONDS=6", "EARLY_LOOKUP_INTERVAL_SECONDS=6"],
+        needle_drops=True,
+    ),
 ]
 
 MARKERS = {

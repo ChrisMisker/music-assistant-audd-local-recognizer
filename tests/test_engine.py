@@ -1686,3 +1686,59 @@ async def test_learning_known_parts_can_be_switched_back_on(
     h = make_harness(durations={1: 120})
     _, _, third = await _three_plays(h)
     assert [p for _, p in h.references()].count(third) > 0
+
+
+# ---------------------------------------------------------------- faster than 12 s (0.11)
+
+
+def _early_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(eng, "EARLY_LOOKUP_FIRST_SECONDS", 4.0)
+    monkeypatch.setattr(eng, "EARLY_LOOKUP_INTERVAL_SECONDS", 4.0)
+
+
+async def test_early_lookups_recognize_a_known_track_before_12_seconds(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    _early_lookups(monkeypatch)
+    h = make_harness(durations=LONG)
+    await h.play(1, 60)
+    await h.quiet(GAP)
+    windows_before = len(h.windows)
+    await h.play(1, 10)
+    assert [m["title"] for m in h.published] == ["Song 1", "Song 1"]
+    assert len(h.audd_calls) == 1  # the first play only
+    # looked up on all its audio so far: 4 s (3 votes: pending), then 8 s (strong)
+    assert [len(w) for w in h.windows[windows_before:]] == [4, 8]
+    hits = local_hits(caplog)
+    assert len(hits) == 1
+    assert "at=8s" in hits[0]
+
+
+async def test_early_lookups_store_no_short_windows_and_wait_for_audd(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3  # noqa: PLC0415
+
+    _early_lookups(monkeypatch)
+    h = make_harness(durations=LONG)
+    await h.play(1, 30)
+    await h.quiet(GAP)
+    await h.play(2, 11)
+    # early lookups of the unknown song 2 neither ask AudD nor withdraw the shown track
+    assert len(h.audd_calls) == 1
+    assert h.cleared == 0
+    await h.play(2, 1, start=11)  # the first full window: no hit -> placeholder as before
+    assert h.cleared == 1
+    await h.play(2, 20, start=12)
+    assert len(h.audd_calls) == 2  # still first asked at 24 s
+    assert h.audd_calls[1] == [2000 + s for s in range(12, 24)]
+    with sqlite3.connect(h.db.path) as conn:
+        counts = {int(n) for (n,) in conn.execute("SELECT landmark_count FROM reference_windows")}
+    assert counts == {12}  # only full 12 s windows became references
+
+
+async def test_early_lookups_are_off_by_default(make_harness: Any) -> None:
+    h = make_harness()
+    await h.play(1, 11)
+    assert h.windows == []
