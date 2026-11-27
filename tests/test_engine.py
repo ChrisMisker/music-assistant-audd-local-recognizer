@@ -1784,3 +1784,14 @@ async def test_early_lookups_can_be_switched_off(
     h = make_harness()
     await h.play(1, 11)
     assert h.windows == []
+
+
+def test_a_strong_window_needs_votes_from_several_moments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """7 votes from one 46 ms moment were one accidental resemblance (2026-11-27, Jim Croce)."""
+    monkeypatch.setattr(eng, "STRONG_MIN_MOMENTS", 2)
+    one_moment = QueryMatch(1, 1, "p" * 32, 7, 0, 7, 1.0, moments=1)
+    assert MatchConfirmer().consider(one_moment) is Decision.PENDING  # still a candidate
+    spread = QueryMatch(1, 1, "p" * 32, 7, 0, 7, 1.0, moments=4)
+    assert MatchConfirmer().consider(spread) is Decision.ACCEPT_STRONG
+    unknown = QueryMatch(1, 1, "p" * 32, 7, 0, 7, 1.0)  # not counted: judged by votes alone
+    assert MatchConfirmer().consider(unknown) is Decision.ACCEPT_STRONG

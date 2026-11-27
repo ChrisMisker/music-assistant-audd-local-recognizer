@@ -24,6 +24,7 @@ from audd_local_recognizer.fingerprints import (
     sample_stats,
     score_reference,
     stream_holes,
+    voting_moments,
 )
 
 if TYPE_CHECKING:
@@ -318,3 +319,13 @@ def test_the_fast_peak_search_gives_exactly_the_same_peaks() -> None:
         fingerprinter.maximum_filter(spectrogram, footprint=square),
         ndimage.maximum_filter(spectrogram, footprint=square),
     )
+
+
+def test_voting_moments_counts_distinct_query_positions() -> None:
+    """Several hashes of one anchor peak are one moment; a real match spreads over the window."""
+    # four hashes from query frame 48 and one from frame 10, all at offset +5
+    query = {"a": [48], "b": [48], "c": [48], "d": [48], "e": [10], "f": [30]}
+    stored = [("a", 53), ("b", 53), ("c", 53), ("d", 53), ("e", 15), ("f", 99)]
+    assert voting_moments(query, stored, 5) == 2
+    assert voting_moments(query, stored, 69) == 1  # only "f" agrees on that offset
+    assert voting_moments(query, stored, 7) == 0

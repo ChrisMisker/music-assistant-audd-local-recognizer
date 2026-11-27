@@ -22,7 +22,7 @@ LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+ \w+ \(.*?\) \[.*?\] (
 STARTED = re.compile(r"Passage (\w{8}) started")
 CLOSED = re.compile(r"Track boundary(?: \(no gap\))?: .*?passage (\w{8}) closed after (\d+)s")
 LOCAL = re.compile(
-    r"LOCAL (HIT|CANDIDATE): (.*?) votes=(\d+)(?: acc=\d+)? ratio=[\d.]+ .*?"
+    r"LOCAL (HIT|CANDIDATE): (.*?) votes=(\d+)(?: moments=[\d-]+)?(?: acc=\d+)? ratio=[\d.]+ .*?"
     r"(?: at=(\d+)s)? -> (.*?) \(passage (\w{8})\)$"
 )
 AUDD_ATTEMPT = re.compile(r"AudD attempt \d+/\d+ .*\(passage (\w{8})\)")

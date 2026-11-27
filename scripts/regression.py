@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import statistics
@@ -204,7 +205,9 @@ def summarize(lines: list[str], truth: Any, same: Any = None) -> list[PassageRes
     return results
 
 
-def replay(folder: Path, fast_start: float = FAST_START_SECONDS) -> FolderResult:
+def replay(
+    folder: Path, fast_start: float = FAST_START_SECONDS, settings: tuple[str, ...] = ()
+) -> FolderResult:
     """Replay one folder at low priority and summarize it."""
     command = [
         sys.executable,
@@ -213,6 +216,7 @@ def replay(folder: Path, fast_start: float = FAST_START_SECONDS) -> FolderResult
         *REPLAY_OPTIONS,
         "--fast-start",
         f"{fast_start:g}",
+        *(arg for setting in settings for arg in ("--set", setting)),
     ]
     if shutil.which("caffeinate"):
         command = ["caffeinate", "-i", *command]  # keep macOS awake while this replay runs
@@ -389,15 +393,27 @@ def main() -> None:
         metavar="YYYYmmdd-HHMMSS",
         help=f"recordings from then on form the recent group (default {RECENT_SINCE})",
     )
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="experiment: override an engine constant (as replay_recording.py --set); a run with "
+        "overrides is saved with a tag and never becomes the default baseline",
+    )
     args = parser.parse_args()
     tag = "" if args.fast_start == FAST_START_SECONDS else f"-fs{args.fast_start:g}"
+    if args.set:
+        tag += "-set-" + "-".join(re.sub(r"[^A-Za-z0-9.]+", "", s) for s in args.set)
 
     folders = recording_folders(args.recordings, args.only)
     if not folders:
         sys.exit(f"no recordings in {args.recordings}")
     runs = args.recordings / "regression"
     previous = (
-        sorted(p for p in runs.glob("*.json") if "-fs" not in p.stem) if runs.exists() else []
+        sorted(p for p in runs.glob("*.json") if "-fs" not in p.stem and "-set-" not in p.stem)
+        if runs.exists()
+        else []
     )
     baseline_path = args.baseline or (previous[-1] if previous else None)
     baseline = load(baseline_path) if baseline_path else None
@@ -405,7 +421,7 @@ def main() -> None:
     print(f"Replaying {len(folders)} folders, {args.jobs} at a time, at low priority…", flush=True)
     began = time.monotonic()
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        jobs = pool.map(lambda folder: replay(folder, args.fast_start), folders)
+        jobs = pool.map(lambda folder: replay(folder, args.fast_start, tuple(args.set)), folders)
         replayed = dict(zip(folders, jobs, strict=True))
     results = {folder.name: replayed[folder] for folder in folders}
     commit = _commit()

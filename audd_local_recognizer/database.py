@@ -15,11 +15,11 @@ import time
 import unicodedata
 from collections import Counter
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .audd_client import is_placeholder_artwork
-from .fingerprints import Fingerprints, QueryMatch, score_reference
+from .fingerprints import Fingerprints, QueryMatch, score_reference, voting_moments
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -529,6 +529,12 @@ class FingerprintDatabase:
                     best = candidate
             metadata = None
             if best is not None:
+                best = replace(
+                    best,
+                    moments=voting_moments(
+                        query, per_reference[best.reference_id][2], best.best_offset
+                    ),
+                )
                 row = db.execute(
                     "SELECT metadata_json FROM tracks WHERE id=?", (best.track_id,)
                 ).fetchone()

@@ -205,6 +205,11 @@ AUDD_MAX_BACKOFF_SECONDS = 900
 # (6 of ~70 offline) are then accepted a lookup later (the overnight ablation saw no difference).
 STRONG_VOTES = 6
 STRONG_RATIO = 0.60
+# ...and those votes must come from at least this many distinct moments (query frames) of the
+# window: Panako makes several hashes per anchor peak, so 7 votes can be one accidental 46 ms
+# resemblance (2026-11-27, live: Crying In The Rain shown as Jim Croce after 4 s, all 7 votes from
+# one frame). 0 switches it off.
+STRONG_MIN_MOMENTS = 0
 CONFIRM_VOTES = 3
 CONFIRM_RATIO = 0.60
 CONFIRMATIONS_REQUIRED = 2
@@ -396,7 +401,11 @@ class MatchConfirmer:
     def consider(self, candidate: QueryMatch) -> Decision:
         """Judge one candidate."""
         self.latest = (candidate.track_id, candidate.best_votes)
-        if candidate.best_votes >= STRONG_VOTES and candidate.ratio >= STRONG_RATIO:
+        if (
+            candidate.best_votes >= STRONG_VOTES
+            and candidate.ratio >= STRONG_RATIO
+            and (candidate.moments is None or candidate.moments >= STRONG_MIN_MOMENTS)
+        ):
             self.reset()
             return Decision.ACCEPT_STRONG
         if candidate.best_votes >= CONFIRM_VOTES and candidate.ratio >= CONFIRM_RATIO:
@@ -1415,11 +1424,12 @@ class RecognitionEngine:
                 passage.confirmer.pending_track_id = candidate.track_id
                 passage.confirmer.pending_count = CONFIRMATIONS_REQUIRED - 1
             self.logger.info(
-                "LOCAL %s: %s votes=%d acc=%d ratio=%.3f shared=%d ref=%d offset=%+d "
+                "LOCAL %s: %s votes=%d moments=%s acc=%d ratio=%.3f shared=%d ref=%d offset=%+d "
                 "ref_passage=%s at=%.0fs -> %s (passage %s)",
                 "HIT" if decision.accepted else "CANDIDATE",
                 describe(metadata),
                 candidate.best_votes,
+                "-" if candidate.moments is None else candidate.moments,
                 coherence.votes if coherence else 0,
                 candidate.ratio,
                 candidate.shared_hashes,

@@ -68,6 +68,8 @@ class QueryMatch:
     best_offset: int
     best_votes: int
     ratio: float
+    # distinct query positions (frames) of the hashes that agree on best_offset, None = not counted
+    moments: int | None = None
 
 
 def pcm_to_mono_s16(pcm: bytes, fmt: PcmFormat) -> np.ndarray:
@@ -429,6 +431,27 @@ def density_subset(hashes: Fingerprints, divisor: int = DENSITY_DIVISOR) -> Fing
     if divisor <= 1:
         return hashes
     return {key: pos for key, pos in hashes.items() if _stable_bucket(key) % divisor == 0}
+
+
+def voting_moments(query: Fingerprints, stored_rows: Iterable[tuple[str, int]], offset: int) -> int:
+    """
+    Return how many distinct query positions (frames) the hashes agreeing on offset come from.
+
+    Panako makes several hashes per anchor peak, so votes can all come from one 46 ms moment: one
+    accidental resemblance then looks like several (2026-11-27: Crying In The Rain shown as Jim
+    Croce after 4 s, 7 votes from one frame). A genuine match spreads its votes over the window.
+    """
+    stored: dict[str, set[int]] = {}
+    for fingerprint_hash, position in stored_rows:
+        stored.setdefault(fingerprint_hash, set()).add(position)
+    return len(
+        {
+            query_position
+            for fingerprint_hash, positions in stored.items()
+            for query_position in query.get(fingerprint_hash, ())
+            if query_position + offset in positions
+        }
+    )
 
 
 def score_reference(

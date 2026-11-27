@@ -41,7 +41,7 @@ def test_summary_flags_a_wrong_local_hit_and_accidental_votes() -> None:
         (
             "10:00:20",
             (
-                "LOCAL HIT: A - Song votes=6 acc=6 ratio=0.800 shared=7 ref=2 offset=+1 "
+                "LOCAL HIT: A - Song votes=6 moments=4 acc=6 ratio=0.800 shared=7 ref=2 offset=+1 "
                 "ref_passage=cccccccc at=20s -> accepted (passage aaaaaaaa)"
             ),
         ),
