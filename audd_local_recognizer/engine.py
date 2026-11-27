@@ -208,8 +208,10 @@ STRONG_RATIO = 0.60
 # ...and those votes must come from at least this many distinct moments (query frames) of the
 # window: Panako makes several hashes per anchor peak, so 7 votes can be one accidental 46 ms
 # resemblance (2026-11-27, live: Crying In The Rain shown as Jim Croce after 4 s, all 7 votes from
-# one frame). 0 switches it off.
-STRONG_MIN_MOMENTS = 0
+# one frame). 0 switches it off. 2 (user's choice): regression over all recordings fixed that hit
+# and made 3 genuine hits a lookup later; chain run: 60 of 65 hits at 4 s stay there, needle drops
+# 1 better, +2 AudD calls (+0.5 %). 3 and 4 cost more and gained nothing.
+STRONG_MIN_MOMENTS = 2
 CONFIRM_VOTES = 3
 CONFIRM_RATIO = 0.60
 CONFIRMATIONS_REQUIRED = 2
