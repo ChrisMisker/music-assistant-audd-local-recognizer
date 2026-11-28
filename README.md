@@ -21,6 +21,8 @@ recognized **locally**, without any external service.
   12). In replays of all test recordings about 45 % of known tracks were named after 4 or 8 s.
 - **New tracks get their AudD name a few seconds sooner;** about 1 to 2 % more AudD requests.
 - **Lighter:** parts of a track that two earlier plays already cover are not learned again.
+- **Live records and needle drops:** a known track whose position in the song is unknown asks AudD
+  once where it is, so the next title on a live side no longer comes minutes late.
 - Fixed: a quick early match could name the wrong track (seen once); it now needs evidence from
   more than one moment of sound. Same database format as 0.10, no upgrade.
 
@@ -153,8 +155,8 @@ How many requests to expect:
 - **Occasionally one extra request after AudD identified a track:** when AudD's position in the
   song looks implausible (the title is checked once more), or says the track you dropped the
   needle into has already ended (AudD is asked at that moment, up to 3 tries, so the next track
-  is named). These count within the 20 per track. A known track without a stored length gets
-  one request, once, to learn it.
+  is named). These count within the 20 per track. A known track without a stored length, or
+  whose position in the song is not known yet, gets one request, once, to learn it.
 - Requests stop as soon as the track is identified (apart from the checks above). There are never two requests within 30
   seconds of each other. After an AudD or network error the provider pauses (1 minute, doubling
   up to 15 minutes).
@@ -174,10 +176,11 @@ settings in Music Assistant.
   requests (at most 20, see [How many requests to expect](#about-audd-a-paid-service-with-a-free-trial)),
   so several samples of the same track can be sent, also once or a few times shortly after AudD
   identified it, to check the title or the end of a needle-dropped track. Nothing else is sent.
-- **Known tracks are recognized locally**, without AudD. One exception: a known track whose
-  length is not stored yet (for example one learned before version 0.9) gets **one** AudD request,
-  once, to learn its length (one ~12-second sample, the first time you play it again). After
-  that, no audio of it is sent anywhere.
+- **Known tracks are recognized locally**, without AudD. Two exceptions, each **one** AudD request
+  (one ~12-second sample), only once per track: a known track whose length is not stored yet (for
+  example one learned before version 0.9), and from 0.11 a known track whose position in the song
+  is not known (for example an old play of a live record, or after you dropped the needle in the
+  middle of it), so the provider knows where it ends. After that, no audio of it is sent anywhere.
 - The **local fingerprints are computed by this provider** (Panako fingerprints via
   [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never

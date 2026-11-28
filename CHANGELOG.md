@@ -11,8 +11,11 @@ while you listen.
 - **No database upgrade this time.** 0.11 uses the same database format as 0.10; you can go back
   to 0.10 and keep everything that was learned.
 - **AudD requests:** about 1 to 2 % more than 0.10 in our replays of all test recordings (the provider
-  now waits less for an uncertain local match before asking AudD). Nothing new is sent: still one
-  ~12-second mono sample per request, within the limit of 20 requests per track.
+  now waits less for an uncertain local match before asking AudD), plus **one request, once, for
+  a known track whose position in the song is not known** (see *Fixed*). That one-off request is
+  mostly for tracks learned before (live records, plays recognized only locally); a track learned
+  from 0.11 on knows its position. Still one ~12-second mono sample per request, within the limit
+  of 20 requests per track.
 
 ### Improved
 
@@ -37,11 +40,22 @@ while you listen.
   fingerprints, not the same ones again. Seen once on a real turntable (an Everly Brothers track
   named as a Jim Croce track after 4 seconds); in all replays no wrong title from these rules.
 
+- **The next title on a live record came minutes late after a needle drop.** On records without
+  silence between tracks the provider finds the end of a track from where it started plus its
+  length. A track recognized locally only knew where it started when an earlier play had stored
+  it; otherwise it assumed the track started where you dropped the needle, and every following
+  title came that much too late (on a real live side: 3.5 minutes). Such a track now asks AudD once
+  where it is (when the local evidence has not settled it 24 seconds after recognition), and the
+  position is stored for later plays. Tested on the same side offline: the next track's boundary
+  moved to the moment it really began.
+
 ### Logs
 
 - New INFO line once per track when known parts are skipped: `not learning the parts of ... that
   2 earlier plays already cover`.
 - Local match lines show `moments=` (how many distinct moments of sound the match is based on).
+- `Asking AudD for the position of ... (recognized locally)` and, after a needle drop, `AudD and the
+  local evidence agree: ... started Ns before this passage`.
 
 ## 0.10.0 (2026-11-26)
 
