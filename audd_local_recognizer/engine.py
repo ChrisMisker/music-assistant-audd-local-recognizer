@@ -2498,29 +2498,28 @@ class RecognitionEngine:
                 passage.short_id,
             )
         timecode = parse_timecode(hit.get("audd_timecode"))
-        hit_start, exact = self._audd_song_start(
-            passage,
-            track_id,
-            metadata,
-            window_end,
-            timecode,
-            duration=_track_length(metadata, hit),
-        )
         local = passage.uncertain_local_start
-        if not exact and timecode is not None and local is not None:
-            raw = window_end - timecode * self._passage_factor(passage)
-            if abs(raw - local) <= POSITION_AGREEMENT_SECONDS:
-                # two independent witnesses put the song start at the same moment: a needle drop
-                hit_start, exact = raw, True
-                passage.doubted_start = passage.implied_end_at = passage.end_check_at = None
-                passage.title_checks_left = 0
-                self.logger.info(
-                    "AudD and the local evidence agree: %s started %.0fs before this passage "
-                    "(passage %s)",
-                    describe(metadata),
-                    -raw,
-                    passage.short_id,
-                )
+        raw = None if timecode is None else window_end - timecode * self._passage_factor(passage)
+        hit_start: float | None
+        if raw is not None and local is not None and abs(raw - local) <= POSITION_AGREEMENT_SECONDS:
+            # two independent witnesses put the song start at the same moment: a needle drop
+            hit_start, exact = raw, True
+            self.logger.info(
+                "AudD and the local evidence agree: %s started %.0fs before this passage "
+                "(passage %s)",
+                describe(metadata),
+                -raw,
+                passage.short_id,
+            )
+        else:
+            hit_start, exact = self._audd_song_start(
+                passage,
+                track_id,
+                metadata,
+                window_end,
+                timecode,
+                duration=_track_length(metadata, hit),
+            )
         song_start_at = hit_start if exact else passage.song_start_at
         passage.track_end_at = None
         self._set_track_timing(passage, song_start_at, _track_length(metadata, hit))
