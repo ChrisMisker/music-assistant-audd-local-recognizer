@@ -5,6 +5,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# A container named on the command line wins over .deploy.env (e.g. a second, beta add-on):
+#   MA_CONTAINER=<name> scripts/deploy-to-ma.sh
+_PRESET_MA_CONTAINER="${_PRESET_MA_CONTAINER:-${MA_CONTAINER:-}}"
 if [[ -f "$REPO_ROOT/.deploy.env" ]]; then
   # shellcheck disable=SC1091
   source "$REPO_ROOT/.deploy.env"
@@ -15,7 +18,7 @@ HA_USER="${HA_USER:-homeassistant}"
 HA_SSH_PORT="${HA_SSH_PORT:-22}"
 REMOTE_SRC="${REMOTE_SRC:-/share/music-assistant-audd-local-recognizer}"
 # Container name of the Music Assistant Nightly add-on. Empty = auto-detect.
-MA_CONTAINER="${MA_CONTAINER:-}"
+MA_CONTAINER="${_PRESET_MA_CONTAINER:-${MA_CONTAINER:-}}"
 # How docker is invoked on the host (e.g. "sudo -n docker" if needed).
 DOCKER="${DOCKER:-docker}"
 # Prefix for writing to /share on the host (e.g. "sudo -n" when /share is root-owned).
