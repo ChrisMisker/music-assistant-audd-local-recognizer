@@ -152,6 +152,24 @@ VARIANTS = [
         needle_drops=True,
     ),
     Variant(
+        "position-12",
+        "a local hit with an uncertain position asks AudD its timecode 12 s after identification",
+        ["POSITION_CHECK_DELAY_SECONDS=12"],
+        needle_drops=True,
+    ),
+    Variant(
+        "position-24",
+        "a local hit with an uncertain position asks AudD its timecode 24 s after identification",
+        ["POSITION_CHECK_DELAY_SECONDS=24"],
+        needle_drops=True,
+    ),
+    Variant(
+        "position-48",
+        "a local hit with an uncertain position asks AudD its timecode 48 s after identification",
+        ["POSITION_CHECK_DELAY_SECONDS=48"],
+        needle_drops=True,
+    ),
+    Variant(
         "moments-2",
         "a strong single window needs votes from >= 2 distinct moments",
         ["STRONG_MIN_MOMENTS=2"],

@@ -1795,3 +1795,62 @@ def test_a_strong_window_needs_votes_from_several_moments(monkeypatch: pytest.Mo
     assert MatchConfirmer().consider(spread) is Decision.ACCEPT_STRONG
     unknown = QueryMatch(1, 1, "p" * 32, 7, 0, 7, 1.0)  # not counted: judged by votes alone
     assert MatchConfirmer().consider(unknown) is Decision.ACCEPT_STRONG
+
+
+# ---------------------------------------------------------------- position of a local hit (0.11)
+
+
+async def test_a_needle_drop_into_a_known_track_without_a_stored_start_asks_audd_its_position(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Live 2026-11-28: Father Figure after a needle drop, its end expected minutes late."""
+    from audd_local_recognizer.database import SONG_STARTS  # noqa: PLC0415
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(eng, "POSITION_CHECK_DELAY_SECONDS", 24.0)
+    first = make_harness(durations=LONG)
+    await first.play(1, 200)  # learned from the start via AudD
+    first.engine.close()
+    track_id = first.db.find_best_match({"s1t50": [0]})
+    assert track_id is not None
+    # an old play: no stored song start (as plays learned before 0.9, or always locally)
+    first.db._update_metadata(track_id[0].track_id, lambda m: m.update({SONG_STARTS: {}}))
+
+    second = make_harness(durations=LONG, sparse_every=2)
+    await second.quiet(GAP)
+    await second.play(1, 60, start=100)  # needle dropped 100 s into the song
+    passage = second.engine.passage
+    assert passage is not None
+    assert passage.identified_locally
+    assert len(second.audd_calls) == 1  # the one position request
+    assert passage.song_start_exact
+    assert passage.song_start_at == pytest.approx(-100, abs=2)
+    assert any("AudD and the local evidence agree" in r.getMessage() for r in caplog.records)
+
+
+async def test_the_position_is_asked_once_then_stored_for_later_plays(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from audd_local_recognizer.database import SONG_STARTS  # noqa: PLC0415
+
+    monkeypatch.setattr(eng, "POSITION_CHECK_DELAY_SECONDS", 24.0)
+    first = make_harness(durations=LONG)
+    await first.play(1, 200)
+    first.engine.close()
+    match = first.db.find_best_match({"s1t50": [0]})
+    assert match is not None
+    first.db._update_metadata(match[0].track_id, lambda m: m.update({SONG_STARTS: {}}))
+
+    second = make_harness(durations=LONG)
+    await second.quiet(GAP)
+    await second.play(1, 90)  # from the start, but no play has a stored start yet
+    assert len(second.audd_calls) == 1  # asked once for the position
+    passage = second.engine.passage
+    assert passage is not None
+    assert passage.song_start_exact
+    second.engine.close()
+
+    third = make_harness(durations=LONG)
+    await third.quiet(GAP)
+    await third.play(1, 90)
+    assert third.audd_calls == []  # positioned by the stored start now

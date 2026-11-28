@@ -124,6 +124,17 @@ WITHDRAW_AFTER_SILENCE_SECONDS = 30.0
 # length and the song position (user's choice, 2026-11-19: the extra requests are fine). Only a
 # hit with the same track key (or alias) is used; another name is ignored (local wins).
 MAX_DURATION_CHECKS_PER_PASSAGE = 2
+# Exact song start for locally recognized plays (0.11, 2026-11-28): a local hit only knows where
+# the song started when an earlier play of it has a stored start. On a live record without them,
+# one needle drop (or starting mid-song) made every following soft boundary minutes late, and it
+# never healed (known tracks never ask AudD). So a locally recognized track whose position is
+# still uncertain this long after it was identified asks AudD once for its timecode (at most
+# MAX_POSITION_CHECKS_PER_PASSAGE tries); the start is stored, so later plays are positioned too.
+# After a gap AudD's far start is distrusted as before (another edit?) unless the local evidence
+# put the song start at the same moment; otherwise the needle-drop end check takes over.
+POSITION_CHECK_DELAY_SECONDS = float("inf")
+MAX_POSITION_CHECKS_PER_PASSAGE = 2
+POSITION_AGREEMENT_SECONDS = 3.0
 # An AudD hit whose timecode puts the song start far before a passage that began after a gap is
 # usually right (a needle drop, another edit: 4 of 7 cases 2026-11-20..23) but can be another track
 # that shares the audio: Coldplay's Always In My Head named "O" twice, whose hidden reprise has
@@ -848,6 +859,9 @@ class Passage:
     song_start_at: float | None = None
     track_end_at: float | None = None
     duration_checks_left: int = 0
+    position_checks_left: int = 0  # AudD asked for the position of a local hit (see above)
+    identified_at: float = 0.0  # passage seconds at identification
+    uncertain_local_start: float | None = None  # the far local start that was not trusted
     song_start_exact: bool = False  # song_start_at from an AudD timecode or a stored song start
     follows: ClosedPlay | None = None  # the identified play this passage followed without a gap
     after_gap: bool = False  # opened by audio resuming after a real gap
@@ -1592,6 +1606,7 @@ class RecognitionEngine:
                 coherence.votes,
                 passage.short_id,
             )
+            passage.uncertain_local_start = start
             return 0.0, False
         return start, exact
 
@@ -1880,10 +1895,13 @@ class RecognitionEngine:
         passage.identified_locally = via == "local"
         passage.confirmer.reset()
         passage.next_learn_at = passage.seconds + LEARN_INTERVAL_SECONDS
+        passage.identified_at = passage.seconds
         if via == "local" and not _positive(duration) and self._audd is not None:
             passage.duration_checks_left = MAX_DURATION_CHECKS_PER_PASSAGE
         self._set_track_timing(passage, song_start_at, duration)
         passage.song_start_exact = song_start_exact and song_start_at is not None
+        if via == "local" and not passage.song_start_exact and self._audd is not None:
+            passage.position_checks_left = MAX_POSITION_CHECKS_PER_PASSAGE
         if not passage.song_start_exact:
             passage.position_lookups_left = LATER_POSITION_LOOKUPS  # keep the evidence
         else:
@@ -2224,8 +2242,15 @@ class RecognitionEngine:
             self.stopped = True
 
     def _duration_check_due(self, passage: Passage, window_end: float) -> bool:
+        """Return whether to ask AudD about a local hit now: its length or its position."""
+        position_due = (
+            passage.position_checks_left > 0
+            and not passage.song_start_exact
+            and passage.doubted_start is None  # an end check is planned already
+            and passage.seconds >= passage.identified_at + POSITION_CHECK_DELAY_SECONDS
+        )
         return (
-            passage.duration_checks_left > 0
+            (passage.duration_checks_left > 0 or position_due)
             and window_end >= AUDD_FIRST_ATTEMPT_SECONDS
             and self._is_current(passage)
             and self._audd_wait_reason(passage) is None
@@ -2412,15 +2437,20 @@ class RecognitionEngine:
         )
         await self._settle(passage)
 
-    async def _check_duration(  # noqa: PLR0911 - each reason to stop returns early
+    async def _check_duration(  # noqa: C901, PLR0911, PLR0912 - each reason to stop returns early
         self, passage: Passage, pcm: bytes, window_end: float
     ) -> None:
-        """Ask AudD once for the length of a locally recognized track that has none stored."""
+        """Ask AudD once about a locally recognized track: its length, or where the song started."""
         if await self._wait_for_clean_sample(passage, pcm):
             return  # the check stays due for a cleaner window
-        passage.duration_checks_left -= 1
+        for_length = passage.duration_checks_left > 0
+        if for_length:
+            passage.duration_checks_left -= 1
+        else:
+            passage.position_checks_left -= 1
         self.logger.info(
-            "Asking AudD for the length of %s (recognized locally) (passage %s)",
+            "Asking AudD for the %s of %s (recognized locally) (passage %s)",
+            "length" if for_length else "position",
             describe(passage.metadata),
             passage.short_id,
         )
@@ -2435,47 +2465,68 @@ class RecognitionEngine:
         if not self._is_current(passage) or passage.metadata is None:
             return
         passage.duration_checks_left = 0  # AudD answered: no further checks this passage
+        passage.position_checks_left = 0
         known = {track_key(passage.metadata), *passage.metadata.get(ALIASES, [])}
         duration = hit.get("duration_seconds")
         if track_key(hit) not in known:
             self.logger.info(
-                "AudD names it %s, not %s: keeping the local recognition, length not stored "
+                "AudD names it %s, not %s: keeping the local recognition, %s not stored "
                 "(passage %s)",
                 describe(hit),
                 describe(passage.metadata),
+                "length" if for_length else "position",
                 passage.short_id,
             )
             return
-        if not _positive(duration):
+        if for_length and not _positive(duration):
             self.logger.info("AudD reports no length for %s", describe(passage.metadata))
             return
         track_id = passage.track_id
         if track_id is None:
             return
-        await self._run_blocking(self._db.upsert_track, hit)  # fills only empty fields
+        if for_length:
+            await self._run_blocking(self._db.upsert_track, hit)  # fills only empty fields
         metadata = await self._run_blocking(self._db.track_metadata, track_id)
         if metadata is None or not self._is_current(passage):
             return
         passage.metadata = metadata
-        self.logger.info(
-            "Learned the length of %s via AudD: %.0fs (passage %s)",
-            describe(metadata),
-            duration,
-            passage.short_id,
-        )
+        if for_length:
+            self.logger.info(
+                "Learned the length of %s via AudD: %.0fs (passage %s)",
+                describe(metadata),
+                duration,
+                passage.short_id,
+            )
+        timecode = parse_timecode(hit.get("audd_timecode"))
         hit_start, exact = self._audd_song_start(
             passage,
             track_id,
             metadata,
             window_end,
-            parse_timecode(hit.get("audd_timecode")),
+            timecode,
             duration=_track_length(metadata, hit),
         )
+        local = passage.uncertain_local_start
+        if not exact and timecode is not None and local is not None:
+            raw = window_end - timecode * self._passage_factor(passage)
+            if abs(raw - local) <= POSITION_AGREEMENT_SECONDS:
+                # two independent witnesses put the song start at the same moment: a needle drop
+                hit_start, exact = raw, True
+                passage.doubted_start = passage.implied_end_at = passage.end_check_at = None
+                passage.title_checks_left = 0
+                self.logger.info(
+                    "AudD and the local evidence agree: %s started %.0fs before this passage "
+                    "(passage %s)",
+                    describe(metadata),
+                    -raw,
+                    passage.short_id,
+                )
         song_start_at = hit_start if exact else passage.song_start_at
         passage.track_end_at = None
         self._set_track_timing(passage, song_start_at, _track_length(metadata, hit))
         if exact:
             passage.song_start_exact = True
+            passage.position_lookups_left = 0
             passage.settled = False
             await self._settle(passage)
         if not self._publish(self._report(passage, metadata)):
