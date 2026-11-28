@@ -132,7 +132,12 @@ MAX_DURATION_CHECKS_PER_PASSAGE = 2
 # MAX_POSITION_CHECKS_PER_PASSAGE tries); the start is stored, so later plays are positioned too.
 # After a gap AudD's far start is distrusted as before (another edit?) unless the local evidence
 # put the song start at the same moment; otherwise the needle-drop end check takes over.
-POSITION_CHECK_DELAY_SECONDS = float("inf")
+# Measured 2026-11-28: chain run from an empty DB (every first play learned via AudD, so starts
+# are stored) +0 AudD calls, same names and needle drops; regression over the old session DBs
+# +3.6 % calls (old plays without stored starts, one-off per track in real use); on the Father
+# Figure needle drop the soft boundary moved from 08:13:55 to 08:11:04, when B2 really began.
+# 24 s leaves the evidence time to decide the position on its own first (Ink: 19 s).
+POSITION_CHECK_DELAY_SECONDS = 24.0
 MAX_POSITION_CHECKS_PER_PASSAGE = 2
 POSITION_AGREEMENT_SECONDS = 3.0
 # An AudD hit whose timecode puts the song start far before a passage that began after a gap is

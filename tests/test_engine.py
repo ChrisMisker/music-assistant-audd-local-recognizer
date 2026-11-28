@@ -1772,9 +1772,14 @@ def test_early_lookups_are_on_by_default() -> None:
         for node in tree.body
         if isinstance(node, ast.Assign)
         for target in node.targets
-        if isinstance(target, ast.Name) and target.id.startswith("EARLY_LOOKUP_")
+        if isinstance(target, ast.Name)
+        and target.id.startswith(("EARLY_LOOKUP_", "POSITION_CHECK_DELAY"))
     }
-    assert shipped == {"EARLY_LOOKUP_FIRST_SECONDS": 4.0, "EARLY_LOOKUP_INTERVAL_SECONDS": 4.0}
+    assert shipped == {
+        "EARLY_LOOKUP_FIRST_SECONDS": 4.0,
+        "EARLY_LOOKUP_INTERVAL_SECONDS": 4.0,
+        "POSITION_CHECK_DELAY_SECONDS": 24.0,
+    }
 
 
 async def test_early_lookups_can_be_switched_off(
