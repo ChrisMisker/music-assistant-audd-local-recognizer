@@ -47,7 +47,11 @@ while you listen.
   title came that much too late (on a real live side: 3.5 minutes). Such a track now asks AudD once
   where it is (when the local evidence has not settled it 24 seconds after recognition), and the
   position is stored for later plays. Tested on the same side offline: the next track's boundary
-  moved to the moment it really began.
+  moved to the moment it really began. Live versions stay hard: AudD often doesn't recognize them
+  and reports the length of another version, so on a live record a title can still come late;
+  it improves with every play, and version 2 (your record's own track list) is the real fix.
+- **One track for 'Title - Live' and 'Title (live)'.** AudD returns both spellings of the same
+  recording; they are now one track (the database is updated on the first start, nothing is lost).
 
 ### Logs
 
