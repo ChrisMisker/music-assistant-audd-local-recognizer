@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+Faster and lighter: a record you have played before is often named after 4 to 8 seconds instead
+of 12 or more, new tracks get their AudD name a little sooner, and the recognizer does less work
+while you listen.
+
+### ⚠️ Worth knowing
+
+- **No database upgrade this time.** 0.11 uses the same database format as 0.10; you can go back
+  to 0.10 and keep everything that was learned.
+- **AudD requests:** about 1 to 2 % more than 0.10 in our replays of all test recordings (the provider
+  now waits less for an uncertain local match before asking AudD). Nothing new is sent: still one
+  ~12-second mono sample per request, within the limit of 20 requests per track.
+
+### Improved
+
+- **Known records are named sooner.** The provider used to wait for 12 seconds of a track before
+  its first local look; now it also looks after 4 and 8 seconds, on what it has heard so far.
+  Replayed over all test recordings: 148 of 328 locally recognized tracks were named after 4 or
+  8 seconds (60 after 4 s). On a real turntable, all 9 tracks of a known side after 4 to 8
+  seconds.
+- **New tracks get their AudD name sooner.** When a local look found a weak, uncertain match, the
+  provider used to postpone AudD by 6 seconds to wait for it; that rarely paid off (about 5 times
+  in 76 in real use). It now only waits for a clearly better match, so about 6 seconds are saved
+  on many new tracks.
+- **Lighter while you listen.** A track whose parts two earlier plays already cover is not
+  learned again (about a fifth less work during known records, no change in recognition), and
+  long unknown stretches keep much less in memory.
+
+### Fixed
+
+- **A wrong title after a few seconds.** A short early look could accept a wrong track when all
+  its matching fingerprints came from one brief moment of sound. A quick match now needs
+  fingerprints from at least two moments; a match confirmed by a second look must find new
+  fingerprints, not the same ones again. Seen once on a real turntable (an Everly Brothers track
+  named as a Jim Croce track after 4 seconds); in all replays no wrong title from these rules.
+
+### Logs
+
+- New INFO line once per track when known parts are skipped: `not learning the parts of ... that
+  2 earlier plays already cover`.
+- Local match lines show `moments=` (how many distinct moments of sound the match is based on).
+
 ## 0.10.0 (2026-11-26)
 
 More reliable and lighter: fewer wrong titles, no more hiccups in the music caused by the

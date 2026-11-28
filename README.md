@@ -16,6 +16,14 @@ recognized **locally**, without any external service.
 
 ## What's new
 
+**0.11.0** (unreleased)
+- **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was
+  12). In replays of all test recordings about 45 % of known tracks were named after 4 or 8 s.
+- **New tracks get their AudD name a few seconds sooner;** about 1 to 2 % more AudD requests.
+- **Lighter:** parts of a track that two earlier plays already cover are not learned again.
+- Fixed: a quick early match could name the wrong track (seen once); it now needs evidence from
+  more than one moment of sound. Same database format as 0.10, no upgrade.
+
 **0.10.0** (2026-11-26)
 - **No more hiccups in the music caused by the recognizer:** it does far less work on Music
   Assistant's main loop, so the live input no longer gets short gaps of silence.
@@ -38,14 +46,6 @@ recognized **locally**, without any external service.
 - **AudD finds more:** retries alternate the speed correction by ±1 %, at no extra requests.
 - ⚠️ Works on the **2.11 beta** too now. Known tracks get one AudD request each, once, to learn
   their length. See [Tips for the best results](#tips-for-the-best-results).
-
-**0.8.0** (2026-11-18)
-- **Records you played before are recognized locally more often and faster:** on a real turntable
-  8 of 11 known tracks locally, on average after ~16 seconds, without AudD (0.7: 1 of 6 on the
-  same side). Two changes: a denser *fast start* for the first 30 s of a track, and evidence that
-  lines up in time with an earlier play adds up over the whole track.
-- ⚠️ Fast start (on by default) uses **~35 % more disk space**; you can turn it off in the settings.
-- Fixes: more cases of missing album art; no more dependency warnings in the log.
 
 All changes: [CHANGELOG.md](CHANGELOG.md) and the
 [GitHub releases](https://github.com/ChrisMisker/music-assistant-audd-local-recognizer/releases).
@@ -84,7 +84,8 @@ learned, so it won't be recognized locally either. An unstable connection betwee
 input and Music Assistant (audio dropouts) costs recognitions too.
 
 Why it takes this long:
-- The first look happens after **12 seconds** of a track; after that every 6 seconds.
+- The first local looks happen after **4 and 8 seconds** of a track (on what has been heard so
+  far), then after 12 seconds and every 6 seconds after that.
 - AudD often doesn't recognize the first part of a track (the intro), so the provider waits
   until ~24 seconds before asking AudD, and tries again later if needed.
 - On vinyl, every play sounds slightly different, so local recognition collects evidence over a
