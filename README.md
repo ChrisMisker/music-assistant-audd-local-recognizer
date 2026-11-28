@@ -133,23 +133,6 @@ What we learned from many test sessions on a real turntable:
   *Sendspin* device (the separate *Sendspin Source* plugin in older Nightlies) or *VBAN Receiver*.
 - An **AudD API token**, needed to identify music that hasn't been learned yet (see below).
 
-## Installation
-
-The provider comes from the Music Assistant **Community Catalog**, which is off on a new
-Music Assistant installation:
-
-1. In Music Assistant, open **Settings → Marketplace**.
-2. Open the **⋮** menu (top right) and **enable the community catalog** (you need the admin role).
-3. Go to the **Audio analysis** tab, find **Audio Recognizer: AudD + Local Fingerprints** (marked
-   *Community* and *Experimental*) and choose **Add**.
-4. In the provider's settings, choose your turntable input under **Audio sources to recognize**
-   (a source that does not allow audio analysis is greyed out: turn that on in the source's own
-   settings first) and enter your **AudD API token**.
-5. Play a record. The first time each track goes to AudD (about half a minute); after that it is
-   recognized locally.
-
-Updates of the provider come through the Marketplace as well.
-
 ### About AudD: a paid service, with a free trial
 
 AudD is a commercial API. **To identify new music you need an AudD account and API token.**
@@ -185,6 +168,23 @@ identify or learn new music.
 
 Get a token at [dashboard.audd.io](https://dashboard.audd.io) and enter it in the provider
 settings in Music Assistant.
+
+## Installation
+
+The provider comes from the Music Assistant **Community Catalog**, which is off on a new
+Music Assistant installation:
+
+1. In Music Assistant, open **Settings → Marketplace**.
+2. Open the **⋮** menu (top right) and **enable the community catalog** (you need the admin role).
+3. Go to the **Audio analysis** tab, find **Audio Recognizer: AudD + Local Fingerprints** (marked
+   *Community* and *Experimental*) and choose **Add**.
+4. In the provider's settings, choose your turntable input under **Audio sources to recognize**
+   (a source that does not allow audio analysis is greyed out: turn that on in the source's own
+   settings first) and enter your **AudD API token**.
+5. Play a record. The first time each track goes to AudD (about half a minute); after that it is
+   recognized locally.
+
+Updates of the provider come through the Marketplace as well.
 
 ## Privacy
 
