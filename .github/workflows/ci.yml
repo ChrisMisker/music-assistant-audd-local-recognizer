@@ -46,3 +46,11 @@ jobs:
     with:
       folder: audd_local_recognizer
       server-line: nightly
+
+  # the same on the beta line: what most catalog users run (2.11 beta)
+  catalog-beta:
+    name: Catalog checks (beta)
+    uses: music-assistant/community-catalog/.github/workflows/check-provider.yml@main
+    with:
+      folder: audd_local_recognizer
+      server-line: beta
