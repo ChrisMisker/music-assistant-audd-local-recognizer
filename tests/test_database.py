@@ -597,3 +597,40 @@ def test_play_coverage_counts_positioned_plays_per_song_bucket(db_path: Path) ->
     db.add_references(track, "nostart", [(0.0, _landmarks(2, prefix="n"))])
     coverage = db.play_coverage(track, "now", 6.0)
     assert coverage == {0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2}
+
+
+def test_a_dash_suffix_and_the_same_suffix_in_brackets_are_one_track() -> None:
+    """AudD named Father Figure 'Father Figure (live)' where the track was 'Father Figure - Live'."""
+    from audd_local_recognizer.database import track_key  # noqa: PLC0415
+
+    dash = track_key({"artist": "George Michael", "title": "Father Figure - Live"})
+    brackets = track_key({"artist": "George Michael", "title": "Father Figure (live)"})
+    assert dash == brackets
+    assert dash != track_key({"artist": "George Michael", "title": "Father Figure"})
+    # an edition suffix is still dropped first
+    assert track_key({"artist": "A", "title": "Song - 2016 Remaster"}) == track_key(
+        {"artist": "A", "title": "Song"}
+    )
+
+
+def test_reopening_rekeys_dash_suffixes_and_merges_their_duplicates(tmp_path: Path) -> None:
+    import sqlite3  # noqa: PLC0415
+
+    db = FingerprintDatabase(tmp_path / "f.sqlite3")
+    older = db.upsert_track({"artist": "George Michael", "title": "Father Figure - Live"})
+    with sqlite3.connect(db.path) as conn:  # a key stored by 0.10, and a duplicate under it
+        conn.execute(
+            "UPDATE tracks SET track_key=? WHERE id=?",
+            ("george michael\x1ffather figure - live", older),
+        )
+        conn.execute(
+            "INSERT INTO tracks (track_key, metadata_json) VALUES (?, ?)",
+            (
+                "george michael\x1ffather figure (live)",
+                '{"artist": "George Michael", "title": "Father Figure (live)"}',
+            ),
+        )
+    FingerprintDatabase(db.path)  # reopening re-applies the key
+    with sqlite3.connect(db.path) as conn:
+        keys = [row[0] for row in conn.execute("SELECT track_key FROM tracks")]
+    assert keys == ["george michael\x1ffather figure (live)"]

@@ -160,8 +160,14 @@ def _strip_editions(title: str) -> str:
     return title
 
 
+# "Father Figure - Live" and "Father Figure (live)": AudD returns both spellings of one recording
+# (2026-11-28: the position check of a live track was refused because the names differed).
+_TRAILING_DASH = re.compile(r"\s+-\s+([^()\[\]]+?)\s*$")
+
+
 def _title_key(title: str) -> str:
-    return _normalize(_strip_editions(_normalize(title)))
+    key = _normalize(_strip_editions(_normalize(title)))
+    return _TRAILING_DASH.sub(lambda match: f" ({match.group(1)})", key)
 
 
 def track_key(metadata: dict[str, Any]) -> str:
