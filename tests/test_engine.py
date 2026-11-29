@@ -1859,3 +1859,33 @@ async def test_the_position_is_asked_once_then_stored_for_later_plays(
     await third.quiet(GAP)
     await third.play(1, 90)
     assert third.audd_calls == []  # positioned by the stored start now
+
+
+async def test_an_untrusted_position_answer_is_not_asked_again(make_harness: Any) -> None:
+    """Live 2026-11-28 on the beta: Just The Way You Are asked AudD twice on every play."""
+    from audd_local_recognizer.database import SONG_STARTS  # noqa: PLC0415
+
+    first = make_harness(durations=LONG)
+    await first.play(1, 200)
+    first.engine.close()
+    match = first.db.find_best_match({"s1t50": [0]})
+    assert match is not None
+    first.db._update_metadata(match[0].track_id, lambda m: m.update({SONG_STARTS: {}}))
+
+    # AudD answers with another edit's timecode: 2:00 into the song 30 s into this play
+    other_edit = {**metadata_for(1), "audd_timecode": "02:00", "duration_seconds": 900.0}
+    second = make_harness(durations=LONG, audd_script=[other_edit])
+    await second.quiet(GAP)
+    await second.play(1, 120)
+    assert len(second.audd_calls) == 1  # the position request only: no title check after it
+    passage = second.engine.passage
+    assert passage is not None
+    assert not passage.song_start_exact
+    assert passage.track_end_at is not None
+    assert passage.track_end_at < 700  # the stored length, not the other edit's 900 s
+    second.engine.close()
+
+    third = make_harness(durations=LONG)
+    await third.quiet(GAP)
+    await third.play(1, 120)
+    assert third.audd_calls == []  # asked once per track

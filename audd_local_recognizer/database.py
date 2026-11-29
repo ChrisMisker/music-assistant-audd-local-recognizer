@@ -123,6 +123,8 @@ ALIASES = "aliases"
 SONG_STARTS = "song_starts"
 OBSERVED_DURATIONS = "observed_durations"
 DURATION_SOURCE = "duration_source"
+# AudD was asked once where this track is (see engine POSITION_CHECK_*): never ask again
+POSITION_CHECKED = "position_checked"
 
 
 def _normalize(text: str) -> str:
@@ -642,6 +644,14 @@ class FingerprintDatabase:
                 (_dump(metadata), track_id),
             )
             return result
+
+    def mark_position_checked(self, track_id: int) -> None:
+        """Remember that AudD was asked once for this track's position (whatever it answered)."""
+
+        def change(metadata: dict[str, Any]) -> None:
+            metadata[POSITION_CHECKED] = True
+
+        self._update_metadata(track_id, change)
 
     def set_song_start(self, track_id: int, passage_id: str, seconds: float) -> None:
         """

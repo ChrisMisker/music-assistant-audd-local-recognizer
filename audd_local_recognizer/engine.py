@@ -34,7 +34,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
 from .audd_client import AudDError, AudDNoMatch, parse_timecode
-from .database import ALIASES, DURATION_SOURCE, SONG_STARTS, track_key
+from .database import ALIASES, DURATION_SOURCE, POSITION_CHECKED, SONG_STARTS, track_key
 from .fingerprints import (
     DENSITY_DIVISOR,
     PANAKO_FRAME_SECONDS,
@@ -1905,7 +1905,12 @@ class RecognitionEngine:
             passage.duration_checks_left = MAX_DURATION_CHECKS_PER_PASSAGE
         self._set_track_timing(passage, song_start_at, duration)
         passage.song_start_exact = song_start_exact and song_start_at is not None
-        if via == "local" and not passage.song_start_exact and self._audd is not None:
+        if (
+            via == "local"
+            and not passage.song_start_exact
+            and self._audd is not None
+            and not metadata.get(POSITION_CHECKED)  # once per track, whatever AudD answered
+        ):
             passage.position_checks_left = MAX_POSITION_CHECKS_PER_PASSAGE
         if not passage.song_start_exact:
             passage.position_lookups_left = LATER_POSITION_LOOKUPS  # keep the evidence
@@ -2442,7 +2447,7 @@ class RecognitionEngine:
         )
         await self._settle(passage)
 
-    async def _check_duration(  # noqa: C901, PLR0911, PLR0912 - each reason to stop returns early
+    async def _check_duration(  # noqa: C901, PLR0911, PLR0912, PLR0915 - each reason to stop returns early
         self, passage: Passage, pcm: bytes, window_end: float
     ) -> None:
         """Ask AudD once about a locally recognized track: its length, or where the song started."""
@@ -2491,6 +2496,9 @@ class RecognitionEngine:
             return
         if for_length:
             await self._run_blocking(self._db.upsert_track, hit)  # fills only empty fields
+        else:
+            # asked once per track: an answer that cannot be used (another edit) is not asked again
+            await self._run_blocking(self._db.mark_position_checked, track_id)
         metadata = await self._run_blocking(self._db.track_metadata, track_id)
         if metadata is None or not self._is_current(passage):
             return
@@ -2525,9 +2533,13 @@ class RecognitionEngine:
                 timecode,
                 duration=_track_length(metadata, hit),
             )
+        if not for_length:
+            passage.title_checks_left = 0  # recognized locally: the title is not in doubt
+        # a position answer that is not trusted is probably another edit: keep the stored length
+        length_hit = hit if for_length or exact else None
         song_start_at = hit_start if exact else passage.song_start_at
         passage.track_end_at = None
-        self._set_track_timing(passage, song_start_at, _track_length(metadata, hit))
+        self._set_track_timing(passage, song_start_at, _track_length(metadata, length_hit))
         if exact:
             passage.song_start_exact = True
             passage.position_lookups_left = 0
