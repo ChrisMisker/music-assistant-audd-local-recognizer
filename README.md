@@ -182,7 +182,10 @@ Music Assistant installation:
    (a source that does not allow audio analysis is greyed out: turn that on in the source's own
    settings first) and enter your **AudD API token**.
 5. Play a record. The first time each track goes to AudD (about half a minute); after that it is
-   recognized locally.
+   recognized locally. **If AudD misses most tracks, your turntable probably runs a little fast or
+   slow:** measure its speed and set the speed correction (see
+   [Tips for the best results](#tips-for-the-best-results)). In a test, a turntable running ~1 %
+   fast got 1 of 4 tracks from AudD without the correction and nearly all at the first request with it.
 
 Updates of the provider come through the Marketplace as well.
 
