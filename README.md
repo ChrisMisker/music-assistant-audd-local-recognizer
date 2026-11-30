@@ -26,6 +26,9 @@ recognized **locally**, without any external service.
 - **Light enough for simple hardware.** Developed and tested on a Home Assistant Blue (a 2019 ARM
   board). Fingerprinting takes a fraction of a second per 12 seconds of music and runs at low
   priority, so playback isn't disturbed. One extra Python package, no extra add-ons or services.
+- **More than a title.** Besides title, artist, album and artwork it knows the track's length and
+  where you are in the song, so Music Assistant and players that support it show a progress bar
+  with position and length, also after you drop the needle in the middle of a track.
 - **It gets better and cheaper the more you play:** fewer AudD requests every time, and known
   records are named within seconds.
 
