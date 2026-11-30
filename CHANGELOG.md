@@ -16,6 +16,9 @@ while you listen.
   mostly for tracks learned before (live records, plays recognized only locally); a track learned
   from 0.11 on knows its position. Still one ~12-second mono sample per request, within the limit
   of 20 requests per track.
+- **Privacy documentation completed:** the README now also mentions the small request (no audio)
+  the provider has made since 0.8 to check whether a Deezer cover is Deezer's empty "no cover"
+  image. Nothing changed in what is sent.
 
 ### Improved
 

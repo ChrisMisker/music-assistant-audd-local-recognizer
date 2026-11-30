@@ -14,6 +14,21 @@ recognized **locally**, without any external service.
 > analysis it depends on is not in a stable release yet. Developed and tested on Nightly; the beta
 > contains the same feature. It will work on stable once Music Assistant ships it there.
 
+## Why this recognizer
+
+- **Privacy first.** Records you have played before are recognized on your own server, so no
+  audio of them leaves your home; only music it doesn't know yet is sent to AudD as a short
+  sample (details under [Privacy](#privacy)). No telemetry, no other accounts, and the
+  fingerprints it learns are never uploaded or shared.
+- **Official APIs only.** New music is identified through AudD's documented, paid API with your
+  own token, used within its terms. No unofficial or reverse-engineered services that can break
+  or get blocked without warning.
+- **Light enough for simple hardware.** Developed and tested on a Home Assistant Blue (a 2019 ARM
+  board). Fingerprinting takes a fraction of a second per 12 seconds of music and runs at low
+  priority, so playback isn't disturbed. One extra Python package, no extra add-ons or services.
+- **It gets better and cheaper the more you play:** fewer AudD requests every time, and known
+  records are named within seconds.
+
 ## What's new
 
 **0.11.0** (unreleased)
@@ -205,6 +220,11 @@ Updates of the provider come through the Marketplace as well.
   [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never
   uploaded or shared.
+- **Covers from Deezer** are checked with one small request without audio (a HEAD request to
+  the cover link AudD returned) when a track is identified, and each stored Deezer cover once at every start, because
+  Deezer sometimes answers with an empty "no cover" image; such a cover is then left out.
+  Other cover services are never contacted by the provider. (Your player loads the cover image
+  itself, as for any artwork in Music Assistant.)
 - Music Assistant shows the recognized metadata on the player and does not store it in its
   library.
 
