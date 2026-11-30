@@ -1,0 +1,37 @@
+# Troubleshooting
+
+The provider logs what it does and why at INFO level, in the Music Assistant log:
+
+| Log line | Meaning |
+|---|---|
+| `Passage … started` | Music started after silence; a new track is being listened to. |
+| `Track boundary: … dBFS for 2.0s` | A silence gap was detected: track change, or the record ended. |
+| `Expected end of … at 245s` | The track's length is known: learning stops a few seconds before that moment. |
+| `Track boundary (no gap): …` | The track should have ended but there was no silence (a gapless record): listening for the next track. |
+| `No longer showing the previous track: …` | A new track started that is not recognized yet: Music Assistant shows the source again instead of the previous title. |
+| `Stream dropout: … ignored` | The audio stream delivered digital silence (a network/stream hiccup, not your record): the current track continues (up to 60 s in an identified track, 10 s otherwise). |
+| `LOCAL HIT: … votes=8 ratio=0.889` | Recognized locally. More votes means more certain (6+ needed in one check). |
+| `LOCAL CANDIDATE: … votes=1 -> rejected` | A coincidental match, correctly ignored. |
+| `AudD attempt n/20` / `AudD HIT` / `AudD: no match` | An AudD request and its outcome. |
+| `Identified … via local after 31s` | The track was recognized (locally or via AudD), and when. |
+| `LOCAL CANDIDATE: … votes=2 acc=4 -> pending` | A weak match; `acc` adds up the votes of this track that line up in time with an earlier play (6 needed). |
+| `LOCAL HIT: … lookups=3 shift=+0.42s … -> accepted (time-consistent)` | Recognized from evidence added up over several lookups. |
+| `Learned … references` | Fingerprints stored for future local recognition. |
+| `AudD: no match: …` | AudD found nothing; the reason follows (e.g. `no result`, `error 300`). |
+| `AudD sample has … stream hole(s)` | The stream had many short dropouts: the provider waits once for a cleaner sample (or sends it anyway). |
+| `Asking AudD whether … has ended` | After a needle drop, AudD's position said the track has ended: AudD is asked once more (up to 3 tries). |
+| `Event loop stalled … ms` | Only with input recording or debug logging on: Music Assistant's main loop was late; the line names what the provider was doing. Stalls during the silence between tracks are harmless. |
+| `No AudD API token configured` | Only local recognition is possible. |
+
+If nothing is recognized, check that the source allows audio analysis (in recent Music Assistant
+Nightlies: **"Allow analysis of the audio input"** in the settings of the Sendspin player with
+the audio input, or in the VBAN Receiver settings; on by default), that your source is selected
+in this provider's settings, and that music is above the silence threshold (the `audio resumed at … dBFS`
+log line shows the level).
+
+If recognition is suddenly slow (AudD only after 40 s or more, few `LOCAL` lines), check whether
+your Home Assistant host is busy: another add-on compiling or updating (ESPHome firmware
+updates, for example) or a full memory/swap slows down the fingerprinting, which runs at low
+priority so that playback never suffers. It recovers by itself once the host is quiet again.
+
+[Back to the README](../README.md)

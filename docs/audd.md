@@ -1,0 +1,38 @@
+# AudD: costs and how many requests to expect
+
+
+AudD is a commercial API. **To identify new music you need an AudD account and API token.**
+
+- **Free trial:** 300 requests within 14 days, no credit card required.
+- After that a **paid plan** is needed. At the time of writing the smallest plan
+  (*Indie*) is **$5/month for 1,000 requests**, plus $5 per extra 1,000. Check
+  [audd.io/pricing](https://audd.io/pricing/) for current prices.
+
+How many requests to expect:
+- **A track you've played before** usually costs **0 requests**: it is recognized locally.
+  Occasionally 1, when local recognition takes longer than ~24 seconds.
+- **An unknown track** usually costs **1 to 3 requests**: AudD often doesn't recognize the
+  first sample of a track and needs another try.
+- **A track AudD can't identify** keeps being tried while it plays, but sparingly: the first
+  request after ~24 seconds, two more 30 seconds apart, then one every 90 seconds (at most 20
+  in a row). A 4-minute track that AudD doesn't know costs about 5 requests. On live and
+  gapless records, where tracks run into each other, the advanced setting *Ask AudD more
+  often* asks every 30 seconds instead (about 8 requests for such a track).
+- **Occasionally one extra request after AudD identified a track:** when AudD's position in the
+  song looks implausible (the title is checked once more), or says the track you dropped the
+  needle into has already ended (AudD is asked at that moment, up to 3 tries, so the next track
+  is named). These count within the 20 per track. A known track without a stored length, or
+  whose position in the song is not known yet, gets one request, once, to learn it.
+- Requests stop as soon as the track is identified (apart from the checks above). There are never two requests within 30
+  seconds of each other. After an AudD or network error the provider pauses (1 minute, doubling
+  up to 15 minutes).
+- Example: learning 10 LPs (~100 tracks) takes roughly 100–400 requests, depending on how well
+  AudD knows them. After that, replaying them is (nearly) free.
+
+Without a token the provider still recognizes everything it has already learned. It just can't
+identify or learn new music.
+
+Get a token at [dashboard.audd.io](https://dashboard.audd.io) and enter it in the provider
+settings in Music Assistant.
+
+[Back to the README](../README.md)
