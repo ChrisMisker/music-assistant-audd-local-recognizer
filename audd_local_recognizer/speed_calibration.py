@@ -41,7 +41,7 @@ LEARNING_RATE = 0.3
 MAX_DRY_SWEEPS = 2
 DRY_SWEEP_PAUSE_SECONDS = 24 * 3600
 TENTATIVE_MISSED_TRACKS = 2  # tracks missed at the estimate before a tentative one is dropped
-TENTATIVE_MISSED_ATTEMPTS = 4  # misses of one track that count it as missed
+TENTATIVE_MISSED_ATTEMPTS = 3  # misses of one track (estimate, -0.5, +0.5: ~1.5 min) that count it
 # A calibrated source whose estimate stops working (another turntable, a changed speed) looks
 # just like an obscure record AudD doesn't know. So after SUSPECT_TRACKS unidentified tracks in a
 # row nothing is thrown away: the next track recognized LOCALLY (AudD named it before) is sent
