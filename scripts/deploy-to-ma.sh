@@ -74,9 +74,9 @@ for path in sorted(dest.glob("*.py")):
 mod = importlib.import_module("music_assistant.providers.$PACKAGE.provider")
 print(f"provider v{mod.VERSION} compiles and imports OK on Python {sys.version.split()[0]}")
 try:
-    import audalign  # noqa: F401
+    import scipy  # noqa: F401
 except ImportError:
-    print("WARNING: audalign not installed yet (MA installs manifest requirements on load)")
+    print("WARNING: scipy not installed yet (MA installs manifest requirements on load)")
 PY
 
 if [[ $SKIP_PERF == 0 ]]; then
@@ -84,7 +84,7 @@ if [[ $SKIP_PERF == 0 ]]; then
   remote "$DOCKER exec -i '$MA_CONTAINER' '$CONTAINER_PY' - \
     --db '$MA_DATA_DIR/$PACKAGE/fingerprints.sqlite3'" < scripts/perf_check.py \
     || warn "perf check failed to run (the deploy itself is done)"
-  # After an add-on update audalign arrives only when MA loads the provider; then rerun:
+  # After an add-on update scipy arrives only when MA loads the provider; then rerun:
   #   scripts/deploy-to-ma.sh --skip-checks   (or pipe scripts/perf_check.py into the container)
 fi
 

@@ -196,7 +196,7 @@ def main() -> int:
     try:
         fingerprints.warm_up()  # the imports (scipy ~2 s on the HA Blue), as the provider does
     except ModuleNotFoundError as err:
-        # A new container (add-on update) has no audalign until MA loads the provider and
+        # A new container (add-on update) has no scipy until MA loads the provider and
         # installs the manifest requirements.
         print(f"perf check skipped: {err.name} is not installed yet (MA installs it when the")
         print("provider loads; run the check again after the restart)")

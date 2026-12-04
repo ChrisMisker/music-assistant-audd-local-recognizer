@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import io
 import wave
-from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
-from audd_local_recognizer import fingerprints
 from audd_local_recognizer.fingerprints import (
     FINGERPRINT_SAMPLE_RATE,
     PcmFormat,
@@ -26,9 +24,6 @@ from audd_local_recognizer.fingerprints import (
     stream_holes,
     voting_moments,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 SENDSPIN = PcmFormat(44100, 2, 4, "f32le")  # the real live format observed
 
@@ -135,24 +130,6 @@ def test_real_panako_on_synthetic_music() -> None:
     assert fingerprint_window(pcm, SENDSPIN) == density_subset(full)
     # same audio, same fingerprints
     assert panako_fingerprint(pcm, SENDSPIN) == full
-
-
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_our_panako_is_exactly_audaligns(seed: int) -> None:
-    """Same hashes and positions as audalign's own code, full and as a density subset."""
-    rng = np.random.default_rng(seed)
-    rate = 48000
-    t = np.arange(rate * 12) / rate
-    tones = rng.uniform(100, 4000, 8)
-    signal = sum(np.sin(2 * np.pi * f * t) * (t % rng.uniform(0.3, 2.0) < 0.4) for f in tones)
-    signal = 0.05 * signal + rng.normal(0, 0.01, t.size)
-    fmt = PcmFormat(rate, 2, 4, "f32le")
-    pcm = np.repeat(signal.astype("<f4"), 2).tobytes()
-    reference = fingerprints.audalign_panako(pcm, fmt)
-    assert len(reference) > 100
-    assert panako_fingerprint(pcm, fmt) == reference
-    for divisor in (4, 16):
-        assert panako_fingerprint(pcm, fmt, divisor) == density_subset(reference, divisor)
 
 
 def _music(rate: int, seconds: float = 12) -> np.ndarray:
@@ -262,24 +239,6 @@ def test_wav_with_speed_correction() -> None:
         assert reader.getnframes() == pytest.approx(44100 / 0.98, rel=0.002)
 
 
-def test_import_quietly_hides_dependency_syntax_warnings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Pydub's invalid escape sequences must not reach the MA log on a first import."""
-    import warnings  # noqa: PLC0415
-
-    from audd_local_recognizer.fingerprints import import_quietly  # noqa: PLC0415
-
-    (tmp_path / "noisy_dependency.py").write_text('PATTERN = "\\("\n')
-    monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.setattr("sys.dont_write_bytecode", True)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        module = import_quietly("noisy_dependency")
-    assert module.PATTERN == "\\("
-    assert not [w for w in caught if issubclass(w.category, SyntaxWarning)]
-
-
 def test_stream_holes_counts_runs_of_digital_zeros_in_all_channels() -> None:
     fmt = PcmFormat(1000, 2, 4, "f32le")  # 1 kHz: 1 frame = 1 ms
     audio = np.full((100, 2), 0.01, dtype="<f4")
@@ -294,31 +253,6 @@ def test_stream_holes_of_clean_or_empty_audio() -> None:
     fmt = PcmFormat(1000, 1, 2, "s16le")
     assert stream_holes(np.full(50, 7, dtype="<i2").tobytes(), fmt) == (0, 0.0)
     assert stream_holes(b"", fmt) == (0, 0.0)
-
-
-def test_the_fast_peak_search_gives_exactly_the_same_peaks() -> None:
-    """The diamond filter as repeated cross filters (audalign's peak search, 14x faster)."""
-    from scipy import ndimage  # noqa: PLC0415 - audalign dependency, heavy
-
-    _config, fingerprinter = fingerprints._audalign()
-    rng = np.random.default_rng(7)
-    spectrogram = rng.normal(40, 15, size=(300, 120))
-    spectrogram[rng.random(spectrogram.shape) < 0.05] = 0  # some empty bins, as real ones have
-    diamond = ndimage.iterate_structure(ndimage.generate_binary_structure(2, 1), 20)
-    assert np.array_equal(
-        fingerprinter.maximum_filter(spectrogram, footprint=diamond),
-        ndimage.maximum_filter(spectrogram, footprint=diamond),
-    )
-    background = spectrogram == 0
-    assert np.array_equal(
-        fingerprinter.binary_erosion(background, structure=diamond, border_value=1),
-        ndimage.binary_erosion(background, structure=diamond, border_value=1),
-    )
-    square = np.ones((5, 5), dtype=bool)  # any other footprint goes to scipy unchanged
-    assert np.array_equal(
-        fingerprinter.maximum_filter(spectrogram, footprint=square),
-        ndimage.maximum_filter(spectrogram, footprint=square),
-    )
 
 
 def test_voting_moments_counts_distinct_query_positions() -> None:
