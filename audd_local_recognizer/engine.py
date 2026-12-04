@@ -891,6 +891,7 @@ class Passage:
     audd_last_speed: float | None = None  # speed of the latest AudD sample of this passage
     audd_last_miss: str | None = None  # reason of the latest AudD no-match of this passage
     speed_swept: bool = False  # a speed-calibration sweep ran on this passage
+    calibration_requests: int = 0  # AudD requests of that sweep (not counted as attempts)
     tentative_checked: bool = False  # counted once as a track missed at a tentative estimate
 
     @property
@@ -1948,6 +1949,7 @@ class RecognitionEngine:
             return False
         wav = await self._run_blocking(pcm_to_wav, pcm, self.fmt, speed)
         self.last_audd_at = self.stream_seconds
+        passage.calibration_requests += 1
         try:
             result = await self._audd(wav)
         except asyncio.CancelledError:
@@ -2088,12 +2090,15 @@ class RecognitionEngine:
     ) -> None:
         """Mark the passage identified, report metadata and start learning."""
         self.logger.info(
-            "Identified %s via %s after %.0fs (passage %s, AudD calls %d)",
+            "Identified %s via %s after %.0fs (passage %s, AudD calls %d%s)",
             describe(metadata),
             via,
             passage.seconds,
             passage.short_id,
             passage.audd_attempts,
+            f", calibration requests {passage.calibration_requests}"
+            if passage.calibration_requests
+            else "",
         )
         if self.pending_length is not None:
             if (

@@ -46,7 +46,7 @@
     },
     "auto_speed_calibration": {
       "label": "Automatische snelheidskalibratie voor AudD",
-      "description": "AudD herkent een fragment alleen als de snelheid heel dicht bij die van de opname ligt die AudD kent, en de meeste platenspelers draaien iets te snel of te langzaam. Standaard aan: de eerste keer dat AudD een nummer mist, wordt hetzelfde fragment op andere snelheden geprobeerd (eenmalig tot ongeveer 25 extra AudD-verzoeken per bron), en elke latere herkenning verfijnt de snelheid. Lokale herkenning verandert niet. Zet uit om de vaste snelheidscorrectie hieronder te gebruiken."
+      "description": "AudD herkent een fragment alleen als de snelheid heel dicht bij die van de opname ligt die AudD kent, en de meeste platenspelers draaien iets te snel of te langzaam. Standaard aan: de eerste keer dat AudD een nummer mist, wordt hetzelfde fragment op andere snelheden geprobeerd (eenmalig meestal ongeveer 10, hooguit ongeveer 25 extra AudD-verzoeken per bron), en elke latere herkenning verfijnt de snelheid. Lokale herkenning verandert niet. Zet uit om de vaste snelheidscorrectie hieronder te gebruiken."
     },
     "learned_speed": {
       "label": "Geleerde snelheid voor AudD: {0}",

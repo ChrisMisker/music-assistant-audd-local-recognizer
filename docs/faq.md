@@ -18,7 +18,7 @@ that ran a little fast got 9 of 40 recognized at the original speed and 29 of 40
 From 0.12 **automatic speed calibration** (on by default) finds this by itself: the first time
 AudD misses a track, the same sample is tried at other speeds (0.5 % apart, up to ±5 %), the
 middle of the range where AudD names the song becomes your speed, and every later
-identification refines it. It costs a one-off of up to about 25 extra requests per source. The
+identification refines it. It costs a one-off of usually about 10, at most about 25 extra requests per source. The
 log shows `Speed calibration: ...` lines. If AudD still misses most tracks after that, or you
 want to skip the calibration requests:
 

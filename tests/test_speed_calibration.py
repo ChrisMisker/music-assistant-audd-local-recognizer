@@ -126,16 +126,17 @@ async def test_the_first_miss_sweeps_and_calibrates_at_the_window_centre(make_ha
     await h.play(1, 30)
     cal = h.engine.calibration
     assert cal.state == CALIBRATED
-    assert cal.estimate == pytest.approx(-1.5)
-    # 0 % missed; sweep -0.5, +0.5, -1.0 (hit); edges -1.25..-2.0 (hit) and -2.25, -0.75 (miss)
-    assert h.wav_speeds == [0.0, -0.5, 0.5, -1.0, -1.25, -1.5, -1.75, -2.0, -2.25, -0.75]
+    # 0 % missed; sweep -0.5, +0.5, -1.0 (hit); edges -1.25, -1.5 (hit, 2 steps at most) and
+    # -0.75 (miss): the centre of what was measured; later identifications refine it
+    assert cal.estimate == pytest.approx(-1.25)
+    assert h.wav_speeds == [0.0, -0.5, 0.5, -1.0, -1.25, -1.5, -0.75]
     assert h.published[-1]["title"] == "Song 1"
     assert h.calibration_saves[-1]["state"] == CALIBRATED
     # the next unknown track asks AudD at the estimate, and is identified at once
     await h.quiet(3)
     calls = len(h.wav_speeds)
     await h.play(2, 30)
-    assert h.wav_speeds[calls:] == [-1.5]
+    assert h.wav_speeds[calls:] == [-1.25]
     assert h.published[-1]["title"] == "Song 2"
 
 

@@ -5,7 +5,7 @@
 | **AudD API token** | Needed to identify new music. Optional if you only want local recognition. |
 | **Audio sources to recognize** | **Choose your source here** (e.g. your turntable). Nothing is recognized until you do. |
 | *Advanced:* **Recognize all live audio sources** | Off by default. Turn on only if every live source that allows analysis should be recognized; normally you choose your sources above. |
-| **Automatic speed calibration for AudD** | On by default (from 0.12). The first time AudD misses a track, the same sample is tried at other speeds (a one-off of up to ~25 requests per source); later identifications refine the speed. Off: the fixed correction below is used. |
+| **Automatic speed calibration for AudD** | On by default (from 0.12). The first time AudD misses a track, the same sample is tried at other speeds (a one-off of usually ~10, at most ~25 requests per source); later identifications refine the speed. Off: the fixed correction below is used. |
 | **Learned speed for AudD** | Read-only, shown while automatic calibration is on: the speed learned per source, e.g. *Sendspin: Lenco -1.45 %*; *(?)* = found once, not confirmed yet. |
 | **Faster recognition at the start of known tracks** | On by default. Stores more fingerprints of the first 30 seconds of every track, so a replay is usually recognized within 12–18 s without AudD. Uses ~25 % more disk space. |
 | *Advanced:* **Silence threshold (dBFS)** | Audio at or below this level counts towards a track gap (default −45). |

@@ -6,7 +6,7 @@ Works out of the box on more turntables.
 
 ### ⚠️ Worth knowing
 
-- **Automatic speed calibration costs a one-off of up to about 25 AudD requests per source**, the
+- **Automatic speed calibration costs a one-off of usually about 10, at most about 25 AudD requests per source**, the
   first time AudD misses a track. Not spent when you have set a speed correction yourself (that
   value is the starting point). Turn it off under *Automatic speed calibration for AudD* to keep
   the old behaviour.

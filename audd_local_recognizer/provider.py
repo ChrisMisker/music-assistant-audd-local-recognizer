@@ -314,7 +314,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                     "AudD recognizes a sample only when its speed is very close to the recording "
                     "it knows, and most turntables run a little fast or slow. On by default: the "
                     "first time AudD misses a track, the same sample is tried at other speeds "
-                    "(a one-off of up to about 25 extra AudD requests per source), and every "
+                    "(a one-off of usually about 10, at most about 25 extra AudD requests per source), "
+                    "and every "
                     "later identification refines the speed. Local recognition is not affected. "
                     "Turn off to use the fixed speed correction below."
                 ),

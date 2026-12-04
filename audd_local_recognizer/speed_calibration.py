@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 SWEEP_STEP_PERCENT = 0.5
 SWEEP_REACH_PERCENT = 5.0
 EDGE_STEP_PERCENT = 0.25
-EDGE_MAX_STEPS = 6  # per side: 1.5 %, wider than any window measured
+EDGE_MAX_STEPS = 2  # per side (0.5 %): later identifications refine the centre (user, 2026-12-04)
 LEARNING_RATE = 0.3
 MAX_DRY_SWEEPS = 2
 DRY_SWEEP_PAUSE_SECONDS = 24 * 3600
