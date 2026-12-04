@@ -40,6 +40,7 @@ recognized **locally**, without any external service.
   usually about 10, at most about 25 requests per source); later identifications refine the speed.
 - **Automatic silence detection:** the provider learns the noise level between tracks of each
   source, so track changes are found on any turntable, preamp or input level.
+- **The title goes sooner when a side has ended:** after 12 seconds of silence (was 30).
 
 **0.11.0** (2026-12-04)
 - **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was

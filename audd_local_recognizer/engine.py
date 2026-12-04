@@ -120,8 +120,10 @@ RECONNECT_MAX_SECONDS = 60.0
 # The provider reports the source's own placeholder metadata for it.
 PLACEHOLDER = "placeholder"
 # A silence this long (the side or the record has ended) also withdraws the shown track; shorter
-# gaps between tracks keep it, so the title does not flicker.
-WITHDRAW_AFTER_SILENCE_SECONDS = 30.0
+# gaps between tracks keep it, so the title does not flicker. 12 s (30 s until 0.12, user's choice
+# 2026-12-04): of 565 track changes within a side in the recordings, the silence lasted >= 12 s in
+# 6 % (Coldplay True Love -> Midnight ~23 s); those show the source for a few seconds instead.
+WITHDRAW_AFTER_SILENCE_SECONDS = 12.0
 # A track recognized locally without a stored length gets one extra AudD request (from
 # AUDD_FIRST_ATTEMPT_SECONDS into the passage, at most this many per passage) just to learn its
 # length and the song position (user's choice, 2026-11-19: the extra requests are fine). Only a

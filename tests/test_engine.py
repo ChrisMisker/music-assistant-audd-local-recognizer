@@ -1188,7 +1188,7 @@ async def test_a_quickly_recognized_next_track_switches_directly(make_harness: A
 
 
 async def test_a_long_silence_withdraws_the_shown_track(make_harness: Any) -> None:
-    """The record has ended: after 30 s of silence MA shows the source again."""
+    """The record has ended: after 12 s of silence MA shows the source again."""
     h = make_harness()
     await h.play(1, 40)
     await h.quiet(GAP)

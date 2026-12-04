@@ -37,6 +37,10 @@ Works out of the box on more turntables.
   of each source in the quiet gaps between tracks (about one record side) and puts the thresholds
   just above it: 97–100 % of the gaps found in every simulated setup, the original unchanged. The
   learned level is shown in the advanced settings (*Automatic silence detection*, on by default).
+- **The title goes sooner when the record has ended:** after 12 seconds of silence instead of
+  30, Music Assistant shows your source again. Most pauses between tracks are 4 to 7 seconds and
+  keep the title; in the test recordings about 1 in 16 track changes had a longer pause, where
+  your source is shown for a few seconds before the next title.
 
 ## 0.11.0 (2026-12-04)
 

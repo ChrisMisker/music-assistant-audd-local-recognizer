@@ -25,8 +25,8 @@ These are known and documented on purpose. Some are being worked on.
   record collection's metadata is on the roadmap.
 - **Recognition takes a little time**: up to about a minute per track for new music, somewhat
   less for music you've played before. See [What to expect](what-to-expect.md).
-- **During a short silence between tracks the last title stays visible.** After 30 seconds of
-  silence (the record has ended), or when the next track is not recognized at its first check,
+- **During a short silence between tracks the last title stays visible.** After 12 seconds of
+  silence (the side has ended, or an unusually long pause), or when the next track is not recognized at its first check,
   Music Assistant shows your source again.
 - **The time shown on the player** is the position in the song when the provider knows where
   the song started and how long it is; otherwise it is the time since the source started.
