@@ -16,13 +16,25 @@
       "label": "Audio sources to recognize",
       "description": "Choose the live sources to recognize, e.g. your turntable. Nothing is recognized until you choose one. The source must allow it too: 'Allow analysis of the audio input' in the source's own settings (e.g. the Sendspin device or VBAN Receiver; on by default). A source marked '(analysis not allowed)' has it off: it cannot be chosen (and, if chosen earlier, is not recognized) until you turn it on."
     },
+    "auto_silence_detection": {
+      "label": "Automatic silence detection",
+      "description": "Learns the noise level of each source between tracks (the quiet groove of a record) and puts the silence thresholds just above it, so track changes are found on any turntable, preamp or input level. Until about one record side has been heard, the default thresholds apply. Turn off to use the fixed thresholds below."
+    },
+    "learned_noise_floor": {
+      "label": "Learned noise level between tracks: {0}",
+      "description": "Measured per source in the quiet gaps between tracks. Audio up to 4 dB above it counts as silence; 14 dB above it, the music has started again."
+    },
+    "learned_noise_floor_none": {
+      "label": "Noise level between tracks not learned yet: it is measured in the gaps between tracks (about one record side)",
+      "description": "Measured per source in the quiet gaps between tracks. Audio up to 4 dB above it counts as silence; 14 dB above it, the music has started again."
+    },
     "silence_threshold_dbfs": {
       "label": "Silence threshold (dBFS)",
-      "description": "Audio at or below this level counts towards a track gap."
+      "description": "Used when automatic silence detection is off: audio at or below this level counts towards a track gap."
     },
     "resume_threshold_dbfs": {
       "label": "Resume threshold (dBFS)",
-      "description": "Audio at or above this level ends a track gap."
+      "description": "Used when automatic silence detection is off: audio at or above this level ends a track gap."
     },
     "minimum_gap_seconds": {
       "label": "Minimum track gap (seconds)",

@@ -16,13 +16,25 @@
       "label": "Te herkennen audiobronnen",
       "description": "Kies de live bronnen om te herkennen, bijvoorbeeld je platenspeler. Er wordt niets herkend totdat je er een kiest. De bron moet het ook toestaan: 'Allow analysis of the audio input' in de instellingen van de bron zelf (bijvoorbeeld het Sendspin-apparaat of VBAN Receiver; standaard aan). Een bron gemarkeerd met '(analysis not allowed)' heeft het uit: je kunt hem pas kiezen (en een eerder gekozen bron wordt pas herkend) als je het aanzet."
     },
+    "auto_silence_detection": {
+      "label": "Automatische stiltedetectie",
+      "description": "Leert per bron het ruisniveau tussen nummers (de stille groef van een plaat) en legt de stiltegrenzen er net boven, zodat nummerwissels op elke platenspeler, voorversterker of elk ingangsniveau worden gevonden. Tot er ongeveer één plaatkant is gehoord, gelden de standaardgrenzen. Zet uit om de vaste grenzen hieronder te gebruiken."
+    },
+    "learned_noise_floor": {
+      "label": "Geleerd ruisniveau tussen nummers: {0}",
+      "description": "Per bron gemeten in de stille pauzes tussen nummers. Geluid tot 4 dB daarboven telt als stilte; 14 dB daarboven is de muziek weer begonnen."
+    },
+    "learned_noise_floor_none": {
+      "label": "Ruisniveau tussen nummers nog niet geleerd: het wordt gemeten in de pauzes tussen nummers (ongeveer één plaatkant)",
+      "description": "Per bron gemeten in de stille pauzes tussen nummers. Geluid tot 4 dB daarboven telt als stilte; 14 dB daarboven is de muziek weer begonnen."
+    },
     "silence_threshold_dbfs": {
       "label": "Stiltedrempel (dBFS)",
-      "description": "Audio op of onder dit niveau telt mee als stilte tussen nummers."
+      "description": "Gebruikt als automatische stiltedetectie uit staat: audio op of onder dit niveau telt mee als stilte tussen nummers."
     },
     "resume_threshold_dbfs": {
       "label": "Hervatdrempel (dBFS)",
-      "description": "Audio op of boven dit niveau beëindigt de stilte tussen nummers."
+      "description": "Gebruikt als automatische stiltedetectie uit staat: audio op of boven dit niveau beëindigt de stilte tussen nummers."
     },
     "minimum_gap_seconds": {
       "label": "Minimale stilte tussen nummers (seconden)",

@@ -51,6 +51,7 @@ from vote_report import parse  # noqa: E402
 
 DEFAULT_RECORDINGS = ROOT / "debug-recordings"
 REPLAY_OPTIONS = ["--oracle", "--postpone-audd"]
+NOISE_FLOOR = "learn"  # automatic silence detection from nothing, as shipped (0.12)
 FAST_START_SECONDS = 30  # as shipped (setting on by default)
 ONE_THREAD = dict.fromkeys(
     ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"), "1"
@@ -206,7 +207,10 @@ def summarize(lines: list[str], truth: Any, same: Any = None) -> list[PassageRes
 
 
 def replay(
-    folder: Path, fast_start: float = FAST_START_SECONDS, settings: tuple[str, ...] = ()
+    folder: Path,
+    fast_start: float = FAST_START_SECONDS,
+    settings: tuple[str, ...] = (),
+    noise_floor: str = NOISE_FLOOR,
 ) -> FolderResult:
     """Replay one folder at low priority and summarize it."""
     command = [
@@ -214,6 +218,8 @@ def replay(
         str(SCRIPTS / "replay_recording.py"),
         str(folder),
         *REPLAY_OPTIONS,
+        "--noise-floor",
+        noise_floor,
         "--fast-start",
         f"{fast_start:g}",
         *(arg for setting in settings for arg in ("--set", setting)),
@@ -388,6 +394,13 @@ def main() -> None:
         "another value is saved with a tag and never becomes the default baseline",
     )
     parser.add_argument(
+        "--noise-floor",
+        default=NOISE_FLOOR,
+        metavar="off|learn|DBFS",
+        help=f"automatic silence detection (as replay_recording.py; default {NOISE_FLOOR}); a run "
+        "with another value is saved with a tag and never becomes the default baseline",
+    )
+    parser.add_argument(
         "--recent-since",
         default=RECENT_SINCE,
         metavar="YYYYmmdd-HHMMSS",
@@ -402,7 +415,8 @@ def main() -> None:
         "overrides is saved with a tag and never becomes the default baseline",
     )
     args = parser.parse_args()
-    tag = "" if args.fast_start == FAST_START_SECONDS else f"-fs{args.fast_start:g}"
+    tag = "" if args.noise_floor == NOISE_FLOOR else f"-set-nf{args.noise_floor}"
+    tag += "" if args.fast_start == FAST_START_SECONDS else f"-fs{args.fast_start:g}"
     if args.set:
         tag += "-set-" + "-".join(re.sub(r"[^A-Za-z0-9.]+", "", s) for s in args.set)
 
@@ -421,7 +435,10 @@ def main() -> None:
     print(f"Replaying {len(folders)} folders, {args.jobs} at a time, at low priority…", flush=True)
     began = time.monotonic()
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        jobs = pool.map(lambda folder: replay(folder, args.fast_start, tuple(args.set)), folders)
+        jobs = pool.map(
+            lambda folder: replay(folder, args.fast_start, tuple(args.set), args.noise_floor),
+            folders,
+        )
         replayed = dict(zip(folders, jobs, strict=True))
     results = {folder.name: replayed[folder] for folder in folders}
     commit = _commit()

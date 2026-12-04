@@ -49,6 +49,7 @@ from .fingerprints import (
     sample_stats,
     stream_holes,
 )
+from .noise_floor import NoiseFloor
 from .speed_calibration import SpeedCalibration, edge_speeds, wall_clock
 
 if TYPE_CHECKING:
@@ -348,21 +349,36 @@ class GapEvent(Enum):
 class GapDetector:
     """Hysteresis silence detector over chunk levels."""
 
-    def __init__(self, settings: GapSettings) -> None:
-        """Start outside a gap."""
+    def __init__(self, settings: GapSettings, noise_floor: NoiseFloor | None = None) -> None:
+        """Start outside a gap; with noise_floor its thresholds replace the fixed ones."""
         self.settings = settings
+        self.noise_floor = noise_floor
         self.in_gap = False
         self.silence_seconds = 0.0
 
+    @property
+    def silence_dbfs(self) -> float:
+        """Return the level at or below which audio counts towards a gap."""
+        if self.noise_floor is not None:
+            return self.noise_floor.silence_dbfs
+        return self.settings.silence_dbfs
+
+    @property
+    def resume_dbfs(self) -> float:
+        """Return the level at or above which audio ends a gap."""
+        if self.noise_floor is not None:
+            return self.noise_floor.resume_dbfs
+        return self.settings.resume_dbfs
+
     def update(self, level_dbfs: float, chunk_seconds: float) -> GapEvent | None:
         """Feed one chunk level; return a transition if one happened."""
-        if level_dbfs <= self.settings.silence_dbfs:
+        if level_dbfs <= self.silence_dbfs:
             self.silence_seconds += chunk_seconds
             if not self.in_gap and self.silence_seconds >= self.settings.min_gap_seconds:
                 self.in_gap = True
                 return GapEvent.GAP
             return None
-        if level_dbfs >= self.settings.resume_dbfs:
+        if level_dbfs >= self.resume_dbfs:
             self.silence_seconds = 0.0
             if self.in_gap:
                 self.in_gap = False
@@ -996,15 +1012,22 @@ class RecognitionEngine:
         speed_calibration: SpeedCalibration | None = None,
         save_calibration: Callable[[SpeedCalibration], Awaitable[None]] | None = None,
         clock: Callable[[], float] = wall_clock,
+        noise_floor: NoiseFloor | None = None,
+        save_noise_floor: Callable[[NoiseFloor], Awaitable[None]] | None = None,
     ) -> None:
         """
         Create the engine; the stream starts inside a passage.
 
         With speed_calibration the AudD speed is learned (see speed_calibration.py) and
         audd_speed_percent is ignored; without it audd_speed_percent is the fixed correction.
+        With noise_floor the gap thresholds follow the learned noise floor (see noise_floor.py)
+        instead of gap_settings' levels; min_gap_seconds still applies.
         """
         self.fmt = fmt
-        self.gap = GapDetector(gap_settings)
+        self.gap = GapDetector(gap_settings, noise_floor)
+        self.noise_floor = noise_floor
+        self._save_noise_floor = save_noise_floor
+        self._reported_floor = noise_floor.learned if noise_floor is not None else None
         self._fingerprint = fingerprint
         self._db = db
         self._audd = audd
@@ -1057,6 +1080,8 @@ class RecognitionEngine:
         self.stream_seconds += chunk_seconds
         # Classify the chunk BEFORE it is buffered: a gap must be a hard boundary.
         level = pcm_dbfs(chunk, self.fmt)
+        if self.noise_floor is not None and self.noise_floor.feed(level, chunk_seconds):
+            self._noise_floor_measured()
         event = self._gap_event(level, chunk_seconds)
         if event is GapEvent.GAP:
             self._close_passage(level, chunk_seconds)
@@ -2089,6 +2114,33 @@ class RecognitionEngine:
                 cal.estimate,
                 passage.short_id,
             )
+
+    def _noise_floor_measured(self) -> None:
+        """Store a new measurement of the noise floor; log when the learned floor moved."""
+        noise_floor = self.noise_floor
+        assert noise_floor is not None  # only called with one
+        learned, previous = noise_floor.learned, self._reported_floor
+        if learned is not None and (previous is None or abs(learned - previous) >= 1.0):
+            self._reported_floor = learned
+            self.logger.info(
+                "Noise floor %s: %.1f dBFS from %d quiet runs between music; "
+                "silence <= %.1f dBFS, music again >= %.1f dBFS",
+                "learned" if previous is None else f"moved from {previous:.1f}",
+                learned,
+                len(noise_floor.runs),
+                noise_floor.silence_dbfs,
+                noise_floor.resume_dbfs,
+            )
+        if self._save_noise_floor is not None:
+            self._in_background(self._store_noise_floor(noise_floor.snapshot()))
+
+    async def _store_noise_floor(self, snapshot: NoiseFloor) -> None:
+        if self._save_noise_floor is None:
+            return
+        try:
+            await self._save_noise_floor(snapshot)
+        except Exception:
+            self.logger.exception("Could not store the noise floor")
 
     async def _store_calibration(self) -> None:
         if self.calibration is None or self._save_calibration is None:

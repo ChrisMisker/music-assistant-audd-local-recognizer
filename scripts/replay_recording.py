@@ -43,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audd_local_recognizer.database import FingerprintDatabase
 from audd_local_recognizer.engine import GapSettings, RecognitionEngine
 from audd_local_recognizer.fingerprints import PcmFormat, fingerprint_window
+from audd_local_recognizer.noise_floor import MIN_RUNS, NoiseFloor
 
 SEGMENT_SUFFIXES = (".wav", ".flac")
 
@@ -231,8 +232,7 @@ def override_engine_constant(assignment: str) -> None:
     constants[name] = type(current)(float(value)) if isinstance(current, int) else float(value)
 
 
-def main() -> None:
-    """Replay every recording session in the folder."""
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("folder", type=Path)
     parser.add_argument("--report", action="store_true", help="print the vote report")
@@ -282,6 +282,14 @@ def main() -> None:
         "replay recognize itself)",
     )
     parser.add_argument(
+        "--noise-floor",
+        default="off",
+        metavar="off|learn|DBFS",
+        help="automatic silence detection: off (the fixed -45/-35 dBFS, default), learn (from "
+        "nothing, as a new installation; carried from session to session) or a learned floor "
+        "in dBFS to start from (e.g. -48.6)",
+    )
+    parser.add_argument(
         "--set",
         action="append",
         default=[],
@@ -289,7 +297,12 @@ def main() -> None:
         help="experiment: override an engine constant, e.g. --set CONFIRM_COHERENT_VOTES=0 "
         "(repeatable; the value gets the constant's own type)",
     )
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def main() -> None:
+    """Replay every recording session in the folder."""
+    args = _parse_args()
     for assignment in args.set:
         override_engine_constant(assignment)
     if args.density_divisor:
@@ -302,6 +315,7 @@ def main() -> None:
     snapshot = args.folder / "fingerprints.sqlite3"
     if not files:
         sys.exit(f"no recordings in {args.folder}")
+    noise_floor = _noise_floor(args.noise_floor)
     clock = _RecordingClock()
     handler = logging.StreamHandler(stream := _Capture())
     handler.setFormatter(clock)
@@ -334,6 +348,7 @@ def main() -> None:
                 "postpone_audd": args.postpone_audd,
                 "fast_start_seconds": args.fast_start,
                 "lookup_phases": args.lookup_phases,
+                "noise_floor": noise_floor,
             }
             asyncio.run(_replay(group_files, FingerprintDatabase(db_path), clock, oracle, options))
     lines = stream.lines
@@ -344,6 +359,18 @@ def main() -> None:
         print(report(*parse(lines)))
     else:
         print("".join(lines), end="")
+
+
+def _noise_floor(option: str) -> NoiseFloor | None:
+    """Return the noise floor the replay starts with (None = the fixed thresholds)."""
+    if option == "off":
+        return None
+    if option == "learn":
+        return NoiseFloor()
+    try:
+        return NoiseFloor(runs=[float(option)] * MIN_RUNS)
+    except ValueError:
+        sys.exit(f"--noise-floor {option}: off, learn or a level in dBFS")
 
 
 def _oracle(option: str | None, folder: Path, started: str) -> Oracle | None:

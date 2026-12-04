@@ -27,6 +27,7 @@ from audd_local_recognizer import speed_calibration as calibration_module
 from audd_local_recognizer.database import FingerprintDatabase
 from audd_local_recognizer.engine import GapSettings, RecognitionEngine
 from audd_local_recognizer.fingerprints import Fingerprints, PcmFormat
+from audd_local_recognizer.noise_floor import NoiseFloor
 from audd_local_recognizer.speed_calibration import SpeedCalibration
 
 if TYPE_CHECKING:
@@ -146,6 +147,9 @@ class Harness:
     calibration_saves: list[dict[str, Any]] = field(default_factory=list)
     wav_speeds: list[float] = field(default_factory=list)  # the speed of every AudD sample made
     now: float = 1_000_000.0  # the wall clock the engine sees
+    # automatic silence detection (None = the fixed thresholds of GapSettings)
+    noise_floor: NoiseFloor | None = None
+    noise_floor_saves: list[list[float]] = field(default_factory=list)
     engine: RecognitionEngine = field(init=False)
 
     def build(self, logger: logging.Logger) -> Harness:
@@ -168,8 +172,13 @@ class Harness:
             speed_calibration=self.speed_calibration,
             save_calibration=self._save_calibration,
             clock=lambda: self.now,
+            noise_floor=self.noise_floor,
+            save_noise_floor=self._save_noise_floor,
         )
         return self
+
+    async def _save_noise_floor(self, noise_floor: NoiseFloor) -> None:
+        self.noise_floor_saves.append(list(noise_floor.runs))
 
     async def _save_calibration(self, calibration: SpeedCalibration) -> None:
         self.calibration_saves.append(calibration.to_json())

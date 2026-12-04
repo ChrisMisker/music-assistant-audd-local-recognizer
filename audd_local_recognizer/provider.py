@@ -31,6 +31,12 @@ from .debug_samples import write_debug_sample
 from .engine import PLACEHOLDER, GapSettings, RecognitionEngine
 from .fingerprints import DENSITY_DIVISOR, Fingerprints, PcmFormat, fingerprint_window, warm_up
 from .loopwatch import LoopWatch
+from .noise_floor import (
+    NOISE_FLOOR_FILENAME,
+    NoiseFloor,
+    load_noise_floors,
+    save_noise_floor,
+)
 from .quiet_gc import SILENCE_SECONDS as QUIET_GC_SILENCE_SECONDS
 from .quiet_gc import QuietCollector
 from .recording import (
@@ -92,6 +98,9 @@ CONF_LEARNED_SPEED = "learned_speed"
 CONF_LEARNED_SPEED_NONE = "learned_speed_none"
 CONF_ACTION_RECHECK_SPEED = "recheck_speed"
 CONF_AUDD_THOROUGH = "audd_thorough"
+CONF_AUTO_SILENCE = "auto_silence_detection"
+CONF_LEARNED_FLOOR = "learned_noise_floor"
+CONF_LEARNED_FLOOR_NONE = "learned_noise_floor_none"
 FAST_START_SECONDS = 30.0
 MAX_SPEED_CORRECTION = 10
 CONF_RECORD_INPUT = "record_input_stream"
@@ -157,6 +166,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         # the source's own metadata at session start: shown again when our track has ended
         self._placeholders: dict[str, StreamMetadata | None] = {}
         self._calibration_lock = asyncio.Lock()
+        self._noise_floor_lock = asyncio.Lock()
         self._calibration_keys: dict[str, str] = {}  # session id -> calibration key
         self._recorders: dict[str, tuple[InputRecorder, asyncio.Lock]] = {}
         self._session_logs: dict[str, SessionLog] = {}
@@ -247,6 +257,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         """Return the provider settings."""
         source_options = await self._audio_source_options()
         learned = await self._learned_speeds(source_options)
+        floors = await self._learned_floors(source_options)
         return (
             ConfigEntry(
                 key=CONF_AUDD_API_TOKEN,
@@ -377,13 +388,53 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 ),
             ),
             ConfigEntry(
+                key=CONF_AUTO_SILENCE,
+                type=ConfigEntryType.BOOLEAN,
+                default_value=True,
+                required=False,
+                advanced=True,
+                label="Automatic silence detection",
+                description=(
+                    "Learns the noise level of each source between tracks (the quiet groove of a "
+                    "record) and puts the silence thresholds just above it, so track changes are "
+                    "found on any turntable, preamp or input level. Until about one record side "
+                    "has been heard, the default thresholds apply. Turn off to use the fixed "
+                    "thresholds below."
+                ),
+            ),
+            # what the silence detection learned, per source (read-only; shown while it is on)
+            ConfigEntry(
+                key=CONF_LEARNED_FLOOR if floors else CONF_LEARNED_FLOOR_NONE,
+                type=ConfigEntryType.LABEL,
+                required=False,
+                advanced=True,
+                label=f"Learned noise level between tracks: {floors}"
+                if floors
+                else (
+                    "Noise level between tracks not learned yet: it is measured in the gaps "
+                    "between tracks (about one record side)"
+                ),
+                translation_params=[floors] if floors else None,
+                description=(
+                    "Measured per source in the quiet gaps between tracks. Audio up to 4 dB above "
+                    "it counts as silence; 14 dB above it, the music has started again."
+                ),
+                depends_on=CONF_AUTO_SILENCE,
+                depends_on_value=True,
+            ),
+            ConfigEntry(
                 key=CONF_SILENCE_DBFS,
                 type=ConfigEntryType.INTEGER,
                 default_value=DEFAULT_SILENCE_DBFS,
                 required=False,
                 advanced=True,
                 label="Silence threshold (dBFS)",
-                description="Audio at or below this level counts towards a track gap.",
+                description=(
+                    "Used when automatic silence detection is off: audio at or below this level "
+                    "counts towards a track gap."
+                ),
+                depends_on=CONF_AUTO_SILENCE,
+                depends_on_value=False,
             ),
             ConfigEntry(
                 key=CONF_RESUME_DBFS,
@@ -392,7 +443,12 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 required=False,
                 advanced=True,
                 label="Resume threshold (dBFS)",
-                description="Audio at or above this level ends a track gap.",
+                description=(
+                    "Used when automatic silence detection is off: audio at or above this level "
+                    "ends a track gap."
+                ),
+                depends_on=CONF_AUTO_SILENCE,
+                depends_on_value=False,
             ),
             ConfigEntry(
                 key=CONF_MIN_GAP_SECONDS,
@@ -555,6 +611,46 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         ]
         return ", ".join(parts)
 
+    def _auto_silence(self) -> bool:
+        value = self.config.get_value(CONF_AUTO_SILENCE)
+        return True if value is None else bool(value)
+
+    async def _noise_floor(self, key: str) -> NoiseFloor | None:
+        """Return the stored noise floor of a source (a new one if none), or None when off."""
+        if not self._auto_silence():
+            return None
+        stored = await asyncio.to_thread(
+            load_noise_floors, self._storage_dir() / NOISE_FLOOR_FILENAME
+        )
+        return stored.get(key) or NoiseFloor()
+
+    async def _learned_floors(self, source_options: list[ConfigValueOption]) -> str:
+        """Return e.g. 'Sendspin: Lenco -48.6 dBFS (silence below -44.6)', '' if none."""
+        if not self._auto_silence():
+            return ""
+        try:
+            stored = await asyncio.to_thread(
+                load_noise_floors, self._storage_dir() / NOISE_FLOOR_FILENAME
+            )
+        except Exception:  # noqa: BLE001 - the settings page must always open
+            return ""
+        names = {
+            str(option.value).partition("|")[2]: str(option.title).removesuffix(NOT_ALLOWED)
+            for option in source_options
+        }
+        parts = [
+            f"{names.get(key, key)} {learned:.1f} dBFS (silence below {floor.silence_dbfs:.1f})"
+            for key, floor in sorted(stored.items())
+            if (learned := floor.learned) is not None
+        ]
+        return ", ".join(parts)
+
+    async def _store_noise_floor(self, key: str, noise_floor: NoiseFloor) -> None:
+        async with self._noise_floor_lock:
+            await asyncio.to_thread(
+                save_noise_floor, self._storage_dir() / NOISE_FLOOR_FILENAME, key, noise_floor
+            )
+
     async def handle_config_action(
         self, action: str
     ) -> tuple[ConfigEntry, ...] | ConfigActionResult | None:
@@ -674,9 +770,15 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         calibration_key = str(streamdetails.item_id)
         calibration = await self._speed_calibration(calibration_key)
         self._calibration_keys[session_id] = calibration_key
+        noise_floor = await self._noise_floor(calibration_key)
+        silence_now, resume_now = (
+            (float(silence), float(resume))
+            if noise_floor is None
+            else (noise_floor.silence_dbfs, noise_floor.resume_dbfs)
+        )
         self.logger.info(
             "Analysis started: session=%s source=%s|%s format=%dHz/%dch/%s "
-            "silence<=%ddBFS resume>=%ddBFS gap>=%ds AudD speed correction %+.1f%% (%s) "
+            "silence<=%.1fdBFS resume>=%.1fdBFS (%s) gap>=%ds AudD speed correction %+.1f%% (%s) "
             "fast start %s",
             session_id,
             streamdetails.provider,
@@ -684,8 +786,15 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             fmt.sample_rate,
             fmt.channels,
             fmt.content_type,
-            silence,
-            resume,
+            silence_now,
+            resume_now,
+            "fixed"
+            if noise_floor is None
+            else (
+                f"automatic, noise floor {noise_floor.learned:.1f} dBFS"
+                if noise_floor.learned is not None
+                else "automatic, still learning: defaults"
+            ),
             min_gap,
             calibration.estimate if calibration else self._speed_correction(),
             f"automatic, {calibration.state}" if calibration else "fixed",
@@ -709,6 +818,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             audd_thorough=bool(self.config.get_value(CONF_AUDD_THOROUGH)),
             speed_calibration=calibration,
             save_calibration=lambda cal: self._store_calibration(calibration_key, cal),
+            noise_floor=noise_floor,
+            save_noise_floor=lambda floor: self._store_noise_floor(calibration_key, floor),
         )
         watch_only = await asyncio.to_thread((self._storage_dir() / WATCH_ONLY_FLAG).exists)
         if watch_only or await asyncio.to_thread((self._storage_dir() / RECORD_ONLY_FLAG).exists):

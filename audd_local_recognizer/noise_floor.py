@@ -1,0 +1,173 @@
+"""
+Automatic silence detection: learn a source's noise floor (MA-independent).
+
+Why: the fixed thresholds (silence <= -45, music again >= -35 dBFS) sit only 3-4 dB above the noise
+of the turntable they were tuned on (-48.6 dBFS between tracks). Simulated on 48 h of its
+recordings (862 gaps, docs/measurements/2026-12-04-gaps), another setup breaks them: a source 12-20
+dB quieter gave 156-260 false gaps, one 6 dB louder found 25 % of the gaps, one with more noise
+(-45/-40 dBFS) found 5/3 %. Comparing with the music level instead (as other recognizers do) found
+only 57-79 % on the original: fade-outs and quiet records. Thresholds relative to a LEARNED noise
+floor (floor + SILENCE_ABOVE_FLOOR_DB / + RESUME_ABOVE_FLOOR_DB) found 97-100 % everywhere, with the
+original unchanged (100 %, no false gap); only heavy noise keeps a few false gaps (quiet music sinks
+into it). An extra music-relative condition did not help (measured).
+
+What counts as a measurement of the floor: a quiet run BETWEEN music (a gap between tracks, the
+run-in groove) that is flat (FLAT_DB between its inner chunks), at least BELOW_MUSIC_DB below the
+median of the last MUSIC_HISTORY_CHUNKS music chunks, MIN_RUN_SECONDS..MAX_RUN_SECONDS long, ended
+by music and free of digital zeros. Longer silences are ignored: a lifted arm or an idle source can
+be far quieter than the groove. About half of the real gaps qualify (fades make the rest uneven).
+The floor is a low quantile of the last MAX_RUNS measurements, used once MIN_RUNS were seen and
+enough of them agree; until then the default thresholds apply (about one record side).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import statistics
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+DEFAULT_FLOOR_DBFS = -49.0  # gives exactly the old fixed thresholds -45 / -35
+SILENCE_ABOVE_FLOOR_DB = 4.0
+RESUME_ABOVE_FLOOR_DB = 14.0
+MIN_RUN_SECONDS = 2.0
+MAX_RUN_SECONDS = 30.0
+FLAT_DB = 3.0
+BELOW_MUSIC_DB = 15.0
+QUIET_CEILING_DBFS = -30.0  # never learn audio louder than this as a floor
+MUSIC_HISTORY_CHUNKS = 30
+MIN_MUSIC_CHUNKS = 10
+MAX_RUNS = 50
+MIN_RUNS = 5
+AGREE_DB = 3.0
+MIN_AGREEING = 3
+FLOOR_QUANTILE = 0.3
+LOWEST_FLOOR_DBFS = -90.0
+DROPOUT_LEVEL_DBFS = -119.0  # digital zeros (pcm_dbfs gives -120): a dropout, not groove noise
+NOISE_FLOOR_FILENAME = "noise_floor.json"
+
+
+@dataclass
+class NoiseFloor:
+    """The learned noise floor of one source: stored measurements plus the live run state."""
+
+    runs: list[float] = field(default_factory=list)  # median level of each measured quiet run
+    _music: list[float] = field(default_factory=list, repr=False)
+    _run: list[float] = field(default_factory=list, repr=False)
+    _run_seconds: float = field(default=0.0, repr=False)
+
+    @property
+    def learned(self) -> float | None:
+        """Return the learned floor in dBFS, or None while too few runs agree."""
+        runs = self.runs[-MAX_RUNS:]
+        if len(runs) < MIN_RUNS:
+            return None
+        estimate = _quantile(runs, FLOOR_QUANTILE)
+        if sum(1 for run in runs if abs(run - estimate) <= AGREE_DB) < MIN_AGREEING:
+            return None
+        return round(estimate, 1)
+
+    @property
+    def floor(self) -> float:
+        """Return the floor the thresholds are based on (the default until learned)."""
+        learned = self.learned
+        return DEFAULT_FLOOR_DBFS if learned is None else learned
+
+    @property
+    def silence_dbfs(self) -> float:
+        """Return the level at or below which audio counts towards a gap."""
+        return self.floor + SILENCE_ABOVE_FLOOR_DB
+
+    @property
+    def resume_dbfs(self) -> float:
+        """Return the level at or above which audio ends a gap."""
+        return self.floor + RESUME_ABOVE_FLOOR_DB
+
+    def feed(self, level_dbfs: float, chunk_seconds: float) -> bool:
+        """Feed one chunk level; return True when it completed a new measurement (cheap)."""
+        if level_dbfs <= DROPOUT_LEVEL_DBFS:
+            self._reset_run()  # a dropout inside the run: not groove noise
+            return False
+        music = self._music
+        if len(music) >= MIN_MUSIC_CHUNKS:
+            reference = statistics.median(music)
+            if level_dbfs <= min(reference - BELOW_MUSIC_DB, QUIET_CEILING_DBFS):
+                self._run.append(level_dbfs)
+                self._run_seconds += chunk_seconds
+                return False
+        measured = self._finish_run()
+        music.append(level_dbfs)
+        if len(music) > MUSIC_HISTORY_CHUNKS:
+            del music[0]
+        return measured
+
+    def _finish_run(self) -> bool:
+        """Music after a quiet run: keep the run's level when it was a flat gap of a sane length."""
+        run, seconds = self._run, self._run_seconds
+        self._reset_run()
+        if not run or not MIN_RUN_SECONDS <= seconds <= MAX_RUN_SECONDS:
+            return False
+        core = run[1:-1] if len(run) > 3 else run  # the edge chunks straddle music
+        if max(core) - min(core) > FLAT_DB:
+            return False
+        self.runs = [*self.runs[-(MAX_RUNS - 1) :], round(statistics.median(core), 2)]
+        return True
+
+    def _reset_run(self) -> None:
+        self._run, self._run_seconds = [], 0.0
+
+    def to_json(self) -> dict[str, Any]:
+        """Return a JSON-safe dict (only the measurements)."""
+        return {"runs": list(self.runs)}
+
+    @classmethod
+    def from_json(cls, data: Any) -> NoiseFloor:
+        """Build from stored JSON; anything unusable is skipped (worst case: learn again)."""
+        if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+            return cls()
+        runs = [
+            float(run)
+            for run in data["runs"]
+            if _finite(run) and LOWEST_FLOOR_DBFS <= run <= QUIET_CEILING_DBFS
+        ]
+        return cls(runs=runs[-MAX_RUNS:])
+
+    def snapshot(self) -> NoiseFloor:
+        """Return a copy of the measurements (the engine keeps feeding this one)."""
+        return NoiseFloor(runs=list(self.runs))
+
+
+def _quantile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    position = q * (len(ordered) - 1)
+    low = math.floor(position)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def load_noise_floors(path: Path) -> dict[str, NoiseFloor]:
+    """Read all sources' noise floors; a missing or damaged file gives none (blocking I/O)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError, ValueError, OSError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): NoiseFloor.from_json(value) for key, value in data.items()}
+
+
+def save_noise_floor(path: Path, key: str, noise_floor: NoiseFloor) -> None:
+    """Store one source's noise floor next to the others, atomically (blocking I/O)."""
+    data = {k: v.to_json() for k, v in load_noise_floors(path).items()}
+    data[key] = noise_floor.to_json()
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
