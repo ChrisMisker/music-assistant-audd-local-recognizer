@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0 (unreleased)
+
+Works out of the box on more turntables.
+
+### ⚠️ Worth knowing
+
+- **Automatic speed calibration costs a one-off of up to about 25 AudD requests per source**, the
+  first time AudD misses a track. Not spent when you have set a speed correction yourself (that
+  value is the starting point). Turn it off under *Automatic speed calibration for AudD* to keep
+  the old behaviour.
+
+### Improved
+
+- **AudD finds your music without setting a speed correction.** AudD recognizes a sample only
+  within about 1 % of the speed of the recording it knows, and most turntables run a little fast
+  or slow: with a turntable ~1 % fast, AudD named 9 of 40 test samples at the original speed and
+  29 of 40 at 1.5 % slower. The provider now finds that speed by itself: the first time AudD
+  misses a track it tries the same sample at other speeds, takes the middle of the range where
+  AudD names the song, and refines it with every later identification. Simulated on 40 samples
+  measured at 12+ speeds, for turntables up to 3-4 % off: 75-82 % of tracks identified, against
+  5-80 % with the fixed 0 % default.
+
 ## 0.11.0 (2026-12-04)
 
 Faster and lighter: a record you have played before is often named after 4 to 8 seconds instead

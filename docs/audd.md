@@ -9,6 +9,10 @@ AudD is a commercial API. **To identify new music you need an AudD account and A
   [audd.io/pricing](https://audd.io/pricing/) for current prices.
 
 How many requests to expect:
+- **Speed calibration, once per source** (from 0.12, automatic): the first time AudD misses a
+  track, the same sample is sent at up to 20 other speeds, plus a few to measure the range that
+  works: up to about 25 requests, once. A record AudD doesn't know at any speed stops the
+  calibration after two tries for a day. Skipped when you set a speed correction yourself.
 - **A track you've played before** usually costs **0 requests**: it is recognized locally.
   Occasionally 1, when local recognition takes longer than ~24 seconds.
 - **An unknown track** usually costs **1 to 3 requests**: AudD often doesn't recognize the

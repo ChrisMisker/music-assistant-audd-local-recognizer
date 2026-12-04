@@ -42,7 +42,11 @@
     },
     "audd_speed_correction_percent": {
       "label": "Speed correction for AudD (%)",
-      "description": "If your turntable runs a little fast or slow, AudD may miss many tracks. Samples sent to AudD are played this much faster (positive) or slower (negative); e.g. -2 for a turntable that runs about 2 % fast. Local recognition is not affected. Measure your turntable with an RPM app."
+      "description": "Samples sent to AudD are played this much faster (positive) or slower (negative); e.g. -2 for a turntable that runs about 2 % fast. With automatic speed calibration on, a value other than 0 is only the starting point (no calibration requests are spent) and the learned speed is used from then on; with it off, this value is always used. Local recognition is not affected."
+    },
+    "auto_speed_calibration": {
+      "label": "Automatic speed calibration for AudD",
+      "description": "AudD recognizes a sample only when its speed is very close to the recording it knows, and most turntables run a little fast or slow. On by default: the first time AudD misses a track, the same sample is tried at other speeds (a one-off of up to about 25 extra AudD requests per source), and every later identification refines the speed. Local recognition is not affected. Turn off to use the fixed speed correction below."
     },
     "fast_start": {
       "label": "Faster recognition at the start of known tracks",

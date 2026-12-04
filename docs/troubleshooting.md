@@ -24,6 +24,10 @@ The provider logs what it does and why at INFO level, in the Music Assistant log
 | `AudD sample has … stream hole(s)` | The stream had many short dropouts: the provider waits once for a cleaner sample (or sends it anyway). |
 | `Asking AudD whether … has ended` | After a needle drop, AudD's position said the track has ended: AudD is asked once more (up to 3 tries). |
 | `Event loop stalled … ms` | Only with input recording or debug logging on: Music Assistant's main loop was late; the line names what the provider was doing. Stalls during the silence between tracks are harmless. |
+| `Speed calibration: AudD missed at …; trying the same sample at up to N other speeds` | The source is not calibrated yet: the same sample goes to AudD at other speeds (once). |
+| `Speed calibration: AudD named … from -2.00% to -1.00%: estimate -1.50%` | The speed AudD needs for this turntable was found; it is stored and used from now on. |
+| `Speed calibration: AudD hit at …: estimate … -> …` | Every identification by AudD refines the learned speed a little. |
+| `Speed calibration: no song at any speed` | Probably a record AudD doesn't know; after two such tries calibration waits a day. |
 | `No AudD API token configured` | Only local recognition is possible. |
 
 If nothing is recognized, check that the source allows audio analysis (in recent Music Assistant

@@ -23,9 +23,11 @@ import numpy as np
 import pytest
 
 from audd_local_recognizer import engine as eng
+from audd_local_recognizer import speed_calibration as calibration_module
 from audd_local_recognizer.database import FingerprintDatabase
 from audd_local_recognizer.engine import GapSettings, RecognitionEngine
 from audd_local_recognizer.fingerprints import Fingerprints, PcmFormat
+from audd_local_recognizer.speed_calibration import SpeedCalibration
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,7 +67,14 @@ def _window_work_stays_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> No
             assert OFFLOADED.get(), f"{_name} ran on the event loop: use run_blocking"
             return _original(*args)
 
+        guarded.__name__ = name
         monkeypatch.setattr(eng, name, guarded)
+
+
+@pytest.fixture(autouse=True)
+def _no_pause_between_sweep_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send a sweep's requests back to back in tests."""
+    monkeypatch.setattr(calibration_module, "SWEEP_INTERVAL_SECONDS", 0.0)
 
 
 @pytest.fixture(autouse=True)
@@ -131,6 +140,12 @@ class Harness:
     fast_start_seconds: float = 0.0
     audd_thorough: bool = False
     divisors: list[int] = field(default_factory=list)
+    # speed calibration: AudD answers only for samples whose speed is in this window (None = any)
+    audd_window: tuple[float, float] | None = None
+    speed_calibration: SpeedCalibration | None = None
+    calibration_saves: list[dict[str, Any]] = field(default_factory=list)
+    wav_speeds: list[float] = field(default_factory=list)  # the speed of every AudD sample made
+    now: float = 1_000_000.0  # the wall clock the engine sees
     engine: RecognitionEngine = field(init=False)
 
     def build(self, logger: logging.Logger) -> Harness:
@@ -150,8 +165,14 @@ class Harness:
             fast_start_seconds=self.fast_start_seconds,
             audd_thorough=self.audd_thorough,
             frame_seconds=1.0,  # the fake fingerprinter's positions are seconds
+            speed_calibration=self.speed_calibration,
+            save_calibration=self._save_calibration,
+            clock=lambda: self.now,
         )
         return self
+
+    async def _save_calibration(self, calibration: SpeedCalibration) -> None:
+        self.calibration_saves.append(calibration.to_json())
 
     async def _save_sample(self, wav: bytes, info: dict[str, Any]) -> None:
         assert self.samples is not None
@@ -160,6 +181,8 @@ class Harness:
     async def _run_blocking(self, func: Any, *args: Any) -> Any:
         if self.lookup_gate is not None and getattr(func, "__name__", "") == "lookup":
             await self.lookup_gate.wait()
+        if getattr(func, "__name__", "") == "pcm_to_wav":
+            self.wav_speeds.append(float(args[2]))  # pcm_to_wav(pcm, fmt, speed)
         token = OFFLOADED.set(True)
         try:
             return func(*args)
@@ -201,6 +224,10 @@ class Harness:
 
     def _answer(self, codes: list[int]) -> Any:
         """Answer like AudD: the song that fills most of the sample, if AudD knows it."""
+        if self.audd_window is not None and self.wav_speeds:
+            low, high = self.audd_window
+            if not low <= self.wav_speeds[-1] <= high:
+                return None
         songs = {c // 1000 for c in codes if c}
         song = max(songs, key=lambda s: sum(1 for c in codes if c // 1000 == s), default=0)
         if song not in self.audd_known:

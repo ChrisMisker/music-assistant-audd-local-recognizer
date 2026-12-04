@@ -10,15 +10,26 @@ switch costs some extra AudD requests, once per track.
 **I play a different pressing of the same album.** Same as above: the same recording is usually
 recognized; otherwise it is identified via AudD once and learned.
 
-**AudD doesn't recognize many of my tracks, even well-known ones.** Check your turntable's
-speed: AudD is sensitive to it, while local recognition is not. In our tests a turntable that ran
-a little fast made AudD miss about 4 in 10 tracks; samples played 2 % slower were recognized.
+**AudD doesn't recognize many of my tracks, even well-known ones.** Usually your turntable's
+speed: AudD accepts a sample only within about 1 % of the speed of the recording it knows, while
+local recognition does not mind. In our tests (40 samples, each sent at 12 speeds) a turntable
+that ran a little fast got 9 of 40 recognized at the original speed and 29 of 40 at 1.5 % slower.
+
+From 0.12 **automatic speed calibration** (on by default) finds this by itself: the first time
+AudD misses a track, the same sample is tried at other speeds (0.5 % apart, up to ±5 %), the
+middle of the range where AudD names the song becomes your speed, and every later
+identification refines it. It costs a one-off of up to about 25 extra requests per source. The
+log shows `Speed calibration: ...` lines. If AudD still misses most tracks after that, or you
+want to skip the calibration requests:
+
 1. Measure the speed with a phone app, e.g. the free
    [Turntable Speed](https://apps.apple.com/app/id1604670976) for iPhone: put the phone on the
    platter while it turns. It shows the average speed, e.g. *33.61 rpm / +0.82 %*.
 2. If you can, adjust the turntable's speed (many have a speed trim screw); this also makes your
    records sound right.
-3. Otherwise set **Speed correction for AudD** (advanced setting). Note that the right value is
+3. Otherwise set **Speed correction for AudD** (advanced setting). With automatic calibration on,
+   a value other than 0 is the starting point and no calibration requests are spent; with it off,
+   your value is always used. Note that the right value is
    not simply the measured deviation: in our test (turntable at +0.82 %) AudD did *not* recognize
    the sample at -0.8 % or -1 %, but did at **-2 %** and -4 %. AudD seems to need the audio
    slightly slower than the exact speed. **For a turntable that runs fast, start with -2 or -3.**

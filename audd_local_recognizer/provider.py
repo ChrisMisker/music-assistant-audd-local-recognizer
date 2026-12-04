@@ -41,6 +41,13 @@ from .recording import (
 )
 from .snapshots import DatabaseSnapshots
 from .sources import selected_match, source_key
+from .speed_calibration import (
+    CALIBRATION_FILENAME,
+    SpeedCalibration,
+    load_calibrations,
+    save_calibration,
+    start_from_setting,
+)
 
 if TYPE_CHECKING:
     from music_assistant_models.config_entries import ProviderConfig
@@ -75,6 +82,7 @@ CONF_MIN_GAP_SECONDS = "minimum_gap_seconds"
 CONF_SAVE_SAMPLES = "save_audd_samples"
 CONF_AUDD_SPEED = "audd_speed_correction_percent"
 CONF_FAST_START = "fast_start"
+CONF_AUTO_SPEED = "auto_speed_calibration"
 CONF_AUDD_THOROUGH = "audd_thorough"
 FAST_START_SECONDS = 30.0
 MAX_SPEED_CORRECTION = 10
@@ -140,6 +148,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         self._engines: dict[str, RecognitionEngine] = {}
         # the source's own metadata at session start: shown again when our track has ended
         self._placeholders: dict[str, StreamMetadata | None] = {}
+        self._calibration_lock = asyncio.Lock()
         self._recorders: dict[str, tuple[InputRecorder, asyncio.Lock]] = {}
         self._session_logs: dict[str, SessionLog] = {}
         # sessions whose recording was split at a long silence, and their PCM format
@@ -291,6 +300,21 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 ),
             ),
             ConfigEntry(
+                key=CONF_AUTO_SPEED,
+                type=ConfigEntryType.BOOLEAN,
+                default_value=True,
+                required=False,
+                label="Automatic speed calibration for AudD",
+                description=(
+                    "AudD recognizes a sample only when its speed is very close to the recording "
+                    "it knows, and most turntables run a little fast or slow. On by default: the "
+                    "first time AudD misses a track, the same sample is tried at other speeds "
+                    "(a one-off of up to about 25 extra AudD requests per source), and every "
+                    "later identification refines the speed. Local recognition is not affected. "
+                    "Turn off to use the fixed speed correction below."
+                ),
+            ),
+            ConfigEntry(
                 key=CONF_FAST_START,
                 type=ConfigEntryType.BOOLEAN,
                 default_value=True,
@@ -339,10 +363,11 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 advanced=True,
                 label="Speed correction for AudD (%)",
                 description=(
-                    "If your turntable runs a little fast or slow, AudD may miss many tracks. "
                     "Samples sent to AudD are played this much faster (positive) or slower "
-                    "(negative); e.g. -2 for a turntable that runs about 2 % fast. Local "
-                    "recognition is not affected. Measure your turntable with an RPM app."
+                    "(negative); e.g. -2 for a turntable that runs about 2 % fast. With automatic "
+                    "speed calibration on, a value other than 0 is only the starting point (no "
+                    "calibration requests are spent) and the learned speed is used from then on; "
+                    "with it off, this value is always used. Local recognition is not affected."
                 ),
             ),
             ConfigEntry(
@@ -445,6 +470,26 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             return float(MAX_RECORDING_SECONDS)
         return max(1.0, min(MAX_RECORDING_MINUTES, minutes)) * 60
 
+    def _auto_speed(self) -> bool:
+        value = self.config.get_value(CONF_AUTO_SPEED)
+        return True if value is None else bool(value)
+
+    async def _speed_calibration(self, key: str) -> SpeedCalibration | None:
+        """Return the stored calibration of a source (a new one from the setting), or None."""
+        if not self._auto_speed():
+            return None
+        stored = await asyncio.to_thread(
+            load_calibrations, self._storage_dir() / CALIBRATION_FILENAME
+        )
+        return stored.get(key) or start_from_setting(self._speed_correction())
+
+    async def _store_calibration(self, key: str, calibration: SpeedCalibration) -> None:
+        snapshot = SpeedCalibration.from_json(calibration.to_json())  # the engine keeps changing it
+        async with self._calibration_lock:
+            await asyncio.to_thread(
+                save_calibration, self._storage_dir() / CALIBRATION_FILENAME, key, snapshot
+            )
+
     def _fast_start(self) -> bool:
         value = self.config.get_value(CONF_FAST_START)
         return True if value is None else bool(value)
@@ -516,9 +561,12 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         min_gap = min(10, max(1, self._setting_int(CONF_MIN_GAP_SECONDS, DEFAULT_MIN_GAP_SECONDS)))
         token = self._token()
         audd = AudDClient(self.mass.http_session, token).recognize if token else None
+        # per device: the item id survives a source moving to another provider instance
+        calibration_key = str(streamdetails.item_id)
+        calibration = await self._speed_calibration(calibration_key)
         self.logger.info(
             "Analysis started: session=%s source=%s|%s format=%dHz/%dch/%s "
-            "silence<=%ddBFS resume>=%ddBFS gap>=%ds AudD speed correction %+.1f%% "
+            "silence<=%ddBFS resume>=%ddBFS gap>=%ds AudD speed correction %+.1f%% (%s) "
             "fast start %s",
             session_id,
             streamdetails.provider,
@@ -529,7 +577,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             silence,
             resume,
             min_gap,
-            self._speed_correction(),
+            calibration.estimate if calibration else self._speed_correction(),
+            f"automatic, {calibration.state}" if calibration else "fixed",
             "on" if self._fast_start() else "off",
         )
         self._placeholders[session_id] = streamdetails.stream_metadata
@@ -548,6 +597,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             audd_speed_percent=self._speed_correction(),
             fast_start_seconds=FAST_START_SECONDS if self._fast_start() else 0.0,
             audd_thorough=bool(self.config.get_value(CONF_AUDD_THOROUGH)),
+            speed_calibration=calibration,
+            save_calibration=lambda cal: self._store_calibration(calibration_key, cal),
         )
         watch_only = await asyncio.to_thread((self._storage_dir() / WATCH_ONLY_FLAG).exists)
         if watch_only or await asyncio.to_thread((self._storage_dir() / RECORD_ONLY_FLAG).exists):
@@ -642,7 +693,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             fmt.sample_rate,
             fmt.channels,
             fmt.content_type,
-            self._speed_correction(),
+            self._engines[session_id].base_speed_percent,
             "on" if self._fast_start() else "off",
         )
 

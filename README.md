@@ -34,6 +34,11 @@ recognized **locally**, without any external service.
 
 ## What's new
 
+**0.12.0** (unreleased)
+- **Automatic speed calibration:** AudD finds your music without setting a speed correction. The
+  first time AudD misses a track, the same sample is tried at other speeds (a one-off of up to
+  about 25 requests per source); later identifications refine the speed.
+
 **0.11.0** (2026-12-04)
 - **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was
   12). In replays of all test recordings about 45 % of known tracks were named after 4 or 8 s.
@@ -100,10 +105,11 @@ Music Assistant installation:
    (a source that does not allow audio analysis is greyed out: turn that on in the source's own
    settings first) and enter your **AudD API token**.
 5. Play a record. The first time each track goes to AudD (about half a minute); after that it is
-   recognized locally. **If AudD misses most tracks, your turntable probably runs a little fast or
-   slow:** measure its speed and set the speed correction (see
-   [Questions: AudD doesn't recognize many of my tracks](docs/faq.md)). In a test, a turntable running ~1 %
-   fast got 1 of 4 tracks from AudD without the correction and nearly all at the first request with it.
+   recognized locally. Most turntables run a little fast or slow, and AudD is very sensitive to
+   that: from 0.12 the provider **calibrates the speed by itself** the first time AudD misses a
+   track (a one-off of up to about 25 extra requests), so the first title may take a few minutes.
+   If you already know a correction that works, enter it under *Speed correction for AudD* and no
+   calibration requests are spent (see [Questions](docs/faq.md)).
 
 Updates of the provider come through the Marketplace as well.
 
@@ -119,6 +125,11 @@ Updates of the provider come through the Marketplace as well.
   example one learned before version 0.9), and from 0.11 a known track whose position in the song
   is not known (for example an old play of a live record, or after you dropped the needle in the
   middle of it), so the provider knows where it ends. After that, no audio of it is sent anywhere.
+- **Speed calibration** (from 0.12, on by default): the first time AudD misses a track, that one
+  ~12-second sample is sent again at other speeds, up to about 25 times in a row, to find the
+  speed AudD needs for your turntable. This happens once per source (again only if the learned
+  speed stops working, at most twice a day for a record AudD doesn't know). The learned speed is
+  stored on your server, in `speed_calibration.json` in the provider's data folder.
 - The **local fingerprints are computed by this provider** (Panako fingerprints via
   [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never

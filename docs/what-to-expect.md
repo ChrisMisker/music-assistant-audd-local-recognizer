@@ -51,8 +51,10 @@ What we learned from many test sessions on a real turntable:
   out (e.g. a weak Wi-Fi link to the device with the line-in), short dropouts are ignored, but a
   dropout of 10 seconds or more looks like the end of the track: the rest is treated as a new
   track and may cost an extra AudD request. A wired connection or a good Wi-Fi signal helps.
-- **If AudD misses many tracks, check your turntable's speed** and set the speed correction (see
-  [Questions](faq.md)). Local recognition does not need it.
+- **The first record on a new installation may take a few minutes per title** while the provider
+  calibrates the speed AudD needs for your turntable (from 0.12, automatic). If AudD keeps missing
+  many tracks after that, check your turntable's speed (see [Questions](faq.md)). Local
+  recognition does not need it.
 - **Dropping the needle in the middle of a track is fine** once the track has been learned: it
   is recognized locally, usually within 20–30 seconds, and the position in the song follows a
   little later.

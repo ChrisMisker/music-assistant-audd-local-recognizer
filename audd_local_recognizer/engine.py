@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
+from . import speed_calibration as calibration_rules
 from .audd_client import AudDError, AudDNoMatch, parse_timecode
 from .database import ALIASES, DURATION_SOURCE, POSITION_CHECKED, SONG_STARTS, track_key
 from .fingerprints import (
@@ -48,6 +49,7 @@ from .fingerprints import (
     sample_stats,
     stream_holes,
 )
+from .speed_calibration import SpeedCalibration, edge_speeds, wall_clock
 
 if TYPE_CHECKING:
     import logging
@@ -886,6 +888,10 @@ class Passage:
     # (track id, plays per song-position bucket) of the other plays, read once per track
     coverage: tuple[int, dict[int, int]] | None = None
     skipped_windows: int = 0  # windows not learned: their part of the song was learned enough
+    audd_last_speed: float | None = None  # speed of the latest AudD sample of this passage
+    audd_last_miss: str | None = None  # reason of the latest AudD no-match of this passage
+    speed_swept: bool = False  # a speed-calibration sweep ran on this passage
+    tentative_checked: bool = False  # counted once as a track missed at a tentative estimate
 
     @property
     def short_id(self) -> str:
@@ -985,8 +991,16 @@ class RecognitionEngine:
         lookup_phases: int = 1,
         audd_thorough: bool = False,
         timed: Callable[[str], AbstractContextManager[None]] | None = None,
+        speed_calibration: SpeedCalibration | None = None,
+        save_calibration: Callable[[SpeedCalibration], Awaitable[None]] | None = None,
+        clock: Callable[[], float] = wall_clock,
     ) -> None:
-        """Create the engine; the stream starts inside a passage."""
+        """
+        Create the engine; the stream starts inside a passage.
+
+        With speed_calibration the AudD speed is learned (see speed_calibration.py) and
+        audd_speed_percent is ignored; without it audd_speed_percent is the fixed correction.
+        """
         self.fmt = fmt
         self.gap = GapDetector(gap_settings)
         self._fingerprint = fingerprint
@@ -994,6 +1008,9 @@ class RecognitionEngine:
         self._audd = audd
         self._save_sample = save_sample
         self.audd_speed_percent = audd_speed_percent
+        self.calibration = speed_calibration
+        self._save_calibration = save_calibration
+        self._clock = clock
         self.postpone_audd = postpone_audd
         self.fast_start_seconds = fast_start_seconds
         self.lookup_phases = max(1, lookup_phases)
@@ -1381,6 +1398,10 @@ class RecognitionEngine:
     ) -> None:
         """Ask AudD (if allowed); on a hit identify the passage and learn its windows."""
         hit = await self._try_audd(passage, pcm, window_end)
+        if hit is None and self._sweep_due(passage):
+            hit = await self._speed_sweep(passage, pcm, window_end)
+        elif hit is not None and passage.audd_hit_speed_percent is not None:
+            await self._learn_speed(passage.audd_hit_speed_percent)
         if hit is None or not self._is_current(passage):
             return
         track_id = await self._run_blocking(self._db.upsert_track, hit)
@@ -1744,6 +1765,8 @@ class RecognitionEngine:
         self.last_audd_at = self.stream_seconds
         if speed is None:
             speed = self._attempt_speed(passage.audd_attempts)
+        passage.audd_last_speed = speed
+        passage.audd_last_miss = None
         self.logger.info(
             "AudD attempt %d/%d on %ds sample at %+.1f%% (passage %s)",
             passage.audd_attempts,
@@ -1760,11 +1783,13 @@ class RecognitionEngine:
             raise
         except AudDError as err:
             self._register_audd_failure(str(err))
-            await self._keep_sample(wav, pcm, passage, window_end, f"error: {err}")
+            await self._keep_sample(wav, pcm, passage, window_end, f"error: {err}", speed=speed)
             return None
         except Exception as err:  # noqa: BLE001 - any failure is an AudD failure, never fatal
             self._register_audd_failure(f"{type(err).__name__}: {err}")
-            await self._keep_sample(wav, pcm, passage, window_end, f"error: {type(err).__name__}")
+            await self._keep_sample(
+                wav, pcm, passage, window_end, f"error: {type(err).__name__}", speed=speed
+            )
             return None
         self.audd_backoff_seconds = 0
         self.audd_blocked_until = 0.0
@@ -1773,9 +1798,15 @@ class RecognitionEngine:
             self.logger.info(
                 "AudD: no match: %s (passage %s); retrying later", reason, passage.short_id
             )
-            await self._keep_sample(wav, pcm, passage, window_end, f"no match: {reason}")
+            passage.audd_last_miss = reason
+            await self._keep_sample(
+                wav, pcm, passage, window_end, f"no match: {reason}", speed=speed
+            )
+            await self._note_tentative_miss(passage)
             return None
-        await self._keep_sample(wav, pcm, passage, window_end, f"hit: {describe(result)}")
+        await self._keep_sample(
+            wav, pcm, passage, window_end, f"hit: {describe(result)}", speed=speed
+        )
         passage.audd_hit_speed_percent = speed
         return result
 
@@ -1812,11 +1843,194 @@ class RecognitionEngine:
 
     def _attempt_speed(self, attempt: int) -> float:
         """Return the speed correction (%) for the n-th AudD attempt of a passage (1-based)."""
+        if self.calibration is not None:
+            return self.calibration.attempt_speed(attempt)
         offset = AUDD_SPEED_PATTERN[(attempt - 1) % len(AUDD_SPEED_PATTERN)]
         return self.audd_speed_percent + offset * AUDD_SPEED_STEP_PERCENT
 
-    async def _keep_sample(
-        self, wav: bytes, pcm: bytes, passage: Passage, window_end: float, outcome: str
+    # ------------------------------------------------------------ speed calibration
+
+    def _sweep_due(self, passage: Passage) -> bool:
+        """Return whether this AudD miss should start a speed-calibration sweep."""
+        cal = self.calibration
+        return (
+            cal is not None
+            and not passage.speed_swept
+            and passage.audd_last_miss == "no result"  # not error 300 (near-silence), not an error
+            and self._is_current(passage)
+            and cal.sweep_allowed(self._clock())
+        )
+
+    async def _speed_sweep(
+        self, passage: Passage, pcm: bytes, window_end: float
+    ) -> dict[str, Any] | None:
+        """
+        Send the sample that just missed at other speeds; on a hit, measure AudD's window.
+
+        Returns AudD's result (the passage is identified by it) or None. Stops without a verdict
+        when the passage ends or AudD fails (the next unknown track sweeps again).
+        """
+        cal = self.calibration
+        assert cal is not None
+        passage.speed_swept = True
+        tried = {passage.audd_last_speed}
+        speeds = [s for s in cal.sweep_speeds() if s not in tried]
+        self.logger.info(
+            "Speed calibration: AudD missed at %+.2f%%; trying the same sample at up to %d other "
+            "speeds (%+.1f%% .. %+.1f%%) (passage %s)",
+            passage.audd_last_speed or 0.0,
+            len(speeds),
+            min(speeds),
+            max(speeds),
+            passage.short_id,
+        )
+        found: tuple[float, dict[str, Any]] | None = None
+        for speed in speeds:
+            outcome = await self._sweep_request(passage, pcm, window_end, speed)
+            if outcome is False:
+                return None  # passage ended or AudD failed: no verdict
+            if isinstance(outcome, dict):
+                found = (speed, outcome)
+                break
+        if found is None:
+            cal.record_dry_sweep(self._clock())
+            self.logger.info(
+                "Speed calibration: no song at any speed (an unknown record, or a turntable far "
+                "off speed); dry sweep %d/%d (passage %s)",
+                cal.dry_sweeps,
+                calibration_rules.MAX_DRY_SWEEPS,
+                passage.short_id,
+            )
+            await self._store_calibration()
+            return None
+        speed, hit = found
+        low, high = await self._measure_window(passage, pcm, window_end, speed, track_key(hit))
+        cal.record_window(low, high)
+        self.logger.info(
+            "Speed calibration: AudD named %s from %+.2f%% to %+.2f%%: estimate %+.2f%% (%s) "
+            "(passage %s)",
+            describe(hit),
+            low,
+            high,
+            cal.estimate,
+            "confirmed by its neighbours"
+            if cal.calibrated
+            else "one speed only: tentative until the next identification",
+            passage.short_id,
+        )
+        await self._store_calibration()
+        if not self._is_current(passage):
+            return None
+        passage.audd_hit_speed_percent = cal.estimate
+        return hit
+
+    async def _measure_window(
+        self, passage: Passage, pcm: bytes, window_end: float, speed: float, song: str
+    ) -> tuple[float, float]:
+        """Return the speeds around a sweep hit at which AudD names the same song."""
+        low = high = speed
+        for direction in (-1, 1):
+            for edge in edge_speeds(speed, direction):
+                outcome = await self._sweep_request(passage, pcm, window_end, edge)
+                if outcome is False:
+                    return low, high  # keep what was found: at worst a tentative estimate
+                if not isinstance(outcome, dict) or track_key(outcome) != song:
+                    break
+                low, high = min(low, edge), max(high, edge)
+        return low, high
+
+    async def _sweep_request(
+        self, passage: Passage, pcm: bytes, window_end: float, speed: float
+    ) -> dict[str, Any] | bool:
+        """One sweep request: AudD's result, True for a no-match, False to stop the sweep."""
+        await asyncio.sleep(calibration_rules.SWEEP_INTERVAL_SECONDS)
+        if self.stopped or not self._is_current(passage) or self._audd is None:
+            return False
+        wav = await self._run_blocking(pcm_to_wav, pcm, self.fmt, speed)
+        self.last_audd_at = self.stream_seconds
+        try:
+            result = await self._audd(wav)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 - an AudD failure ends the sweep, never fatal
+            self._register_audd_failure(f"{type(err).__name__}: {err}")
+            return False
+        if result is None or isinstance(result, AudDNoMatch):
+            self.logger.debug("Speed calibration: no match at %+.2f%%", speed)
+            await self._keep_sample(wav, pcm, passage, window_end, "sweep: no match", speed=speed)
+            return True
+        self.logger.info(
+            "Speed calibration: %s at %+.2f%% (passage %s)",
+            describe(result),
+            speed,
+            passage.short_id,
+        )
+        await self._keep_sample(
+            wav, pcm, passage, window_end, f"sweep hit: {describe(result)}", speed=speed
+        )
+        return result
+
+    async def _learn_speed(self, speed: float) -> None:
+        """Confirm or refine the estimate after an AudD identification at this speed."""
+        cal = self.calibration
+        if cal is None or cal.state == calibration_rules.UNCALIBRATED:
+            return
+        was = cal.estimate
+        confirmed = cal.state == calibration_rules.TENTATIVE
+        cal.record_hit(speed)
+        self.logger.info(
+            "Speed calibration: AudD hit at %+.2f%%: estimate %+.2f%% -> %+.2f%%%s",
+            speed,
+            was,
+            cal.estimate,
+            " (tentative estimate confirmed)" if confirmed else "",
+        )
+        await self._store_calibration()
+
+    async def _note_tentative_miss(self, passage: Passage) -> None:
+        """Drop a tentative estimate whose next tracks keep missing (sweep again)."""
+        cal = self.calibration
+        if (
+            cal is None
+            or cal.state != calibration_rules.TENTATIVE
+            or passage.tentative_checked
+            or passage.audd_attempts < calibration_rules.TENTATIVE_MISSED_ATTEMPTS
+        ):
+            return
+        passage.tentative_checked = True
+        if cal.record_missed_track():
+            self.logger.info(
+                "Speed calibration: the tentative estimate found nothing on %d tracks; "
+                "calibrating again (passage %s)",
+                calibration_rules.TENTATIVE_MISSED_TRACKS,
+                passage.short_id,
+            )
+        await self._store_calibration()
+
+    async def _store_calibration(self) -> None:
+        if self.calibration is None or self._save_calibration is None:
+            return
+        try:
+            await self._save_calibration(self.calibration)
+        except Exception:
+            self.logger.exception("Could not store the speed calibration")
+
+    @property
+    def base_speed_percent(self) -> float:
+        """Return the current AudD speed correction: the learned estimate or the setting."""
+        if self.calibration is not None:
+            return self.calibration.estimate
+        return self.audd_speed_percent
+
+    async def _keep_sample(  # noqa: PLR0913 - the speed is the sample's own
+        self,
+        wav: bytes,
+        pcm: bytes,
+        passage: Passage,
+        window_end: float,
+        outcome: str,
+        *,
+        speed: float,
     ) -> None:
         """Hand an AudD sample to the debug sink (if enabled). Never raises."""
         if self._save_sample is None:
@@ -1827,7 +2041,7 @@ class RecognitionEngine:
                 "attempt": passage.audd_attempts,
                 "window_seconds": [round(max(0.0, window_end - SAMPLE_SECONDS), 1), window_end],
                 "outcome": outcome,
-                "speed_correction_percent": self._attempt_speed(passage.audd_attempts),
+                "speed_correction_percent": speed,
                 "source_format": f"{self.fmt.sample_rate}Hz/{self.fmt.channels}ch/"
                 f"{self.fmt.content_type}",
                 **(await self._run_blocking(sample_stats, pcm, self.fmt)),
@@ -1853,7 +2067,7 @@ class RecognitionEngine:
     @property
     def _speed_factor(self) -> float:
         """Real (turntable) seconds per second of the original recording, from the correction."""
-        return 1.0 + self.audd_speed_percent / 100.0
+        return 1.0 + self.base_speed_percent / 100.0
 
     def _passage_factor(self, passage: Passage) -> float:
         """Return the speed factor for AudD's timecode and length here (the hit's sample)."""

@@ -67,7 +67,7 @@ filterwarnings = [
 platform = "linux"
 python_version = "3.14"
 files = ["."]
-exclude = ['^\.venv/']
+exclude = ['^\.venv/', '^docs/measurements/']
 ignore_missing_imports = true
 check_untyped_defs = true
 disable_error_code = [
@@ -110,6 +110,8 @@ warn_unused_ignores = false
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# local, untracked measurement scripts (one-off analyses)
+extend-exclude = ["docs/measurements"]
 
 [tool.ruff.format]
 line-ending = "lf"
@@ -161,4 +163,4 @@ mark-parentheses = false
 known-first-party = ["music_assistant", "audd_local_recognizer", "tests"]
 
 [tool.codespell]
-skip = "uv.lock,LICENSE,*/translations/*,./debug-recordings,./debug-samples"
+skip = "uv.lock,LICENSE,*/translations/*,./debug-recordings,./debug-samples,./docs/measurements"
