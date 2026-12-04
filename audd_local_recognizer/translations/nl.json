@@ -42,11 +42,19 @@
     },
     "audd_speed_correction_percent": {
       "label": "Snelheidscorrectie voor AudD (%)",
-      "description": "Fragmenten voor AudD worden zoveel sneller (positief) of langzamer (negatief) afgespeeld; bijvoorbeeld -2 voor een platenspeler die ongeveer 2 % te snel draait. Met automatische snelheidskalibratie aan is een waarde anders dan 0 alleen het startpunt (er worden geen kalibratieverzoeken gedaan) en wordt daarna de geleerde snelheid gebruikt; met kalibratie uit wordt altijd deze waarde gebruikt. Lokale herkenning verandert niet."
+      "description": "Wordt gebruikt als automatische snelheidskalibratie uit staat: fragmenten voor AudD worden zoveel sneller (positief) of langzamer (negatief) afgespeeld; bijvoorbeeld -2 voor een platenspeler die ongeveer 2 % te snel draait. Een waarde die is ingesteld voordat de kalibratie iets heeft geleerd, is het startpunt (er worden geen kalibratieverzoeken gedaan). Lokale herkenning verandert niet."
     },
     "auto_speed_calibration": {
       "label": "Automatische snelheidskalibratie voor AudD",
       "description": "AudD herkent een fragment alleen als de snelheid heel dicht bij die van de opname ligt die AudD kent, en de meeste platenspelers draaien iets te snel of te langzaam. Standaard aan: de eerste keer dat AudD een nummer mist, wordt hetzelfde fragment op andere snelheden geprobeerd (eenmalig tot ongeveer 25 extra AudD-verzoeken per bron), en elke latere herkenning verfijnt de snelheid. Lokale herkenning verandert niet. Zet uit om de vaste snelheidscorrectie hieronder te gebruiken."
+    },
+    "learned_speed": {
+      "label": "Geleerde snelheid voor AudD: {0}",
+      "description": "Gevonden door de automatische snelheidskalibratie uit de antwoorden van AudD, per bron, en verfijnd na elke herkenning door AudD. '(?)' betekent: één keer gevonden en nog niet bevestigd."
+    },
+    "learned_speed_none": {
+      "label": "Snelheid voor AudD nog niet gekalibreerd: die wordt gezocht zodra AudD een nummer mist",
+      "description": "Gevonden door de automatische snelheidskalibratie uit de antwoorden van AudD, per bron, en verfijnd na elke herkenning door AudD. '(?)' betekent: één keer gevonden en nog niet bevestigd."
     },
     "fast_start": {
       "label": "Snellere herkenning aan het begin van bekende nummers",

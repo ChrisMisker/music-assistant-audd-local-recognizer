@@ -43,6 +43,7 @@ from .snapshots import DatabaseSnapshots
 from .sources import selected_match, source_key
 from .speed_calibration import (
     CALIBRATION_FILENAME,
+    UNCALIBRATED,
     SpeedCalibration,
     load_calibrations,
     save_calibration,
@@ -83,6 +84,8 @@ CONF_SAVE_SAMPLES = "save_audd_samples"
 CONF_AUDD_SPEED = "audd_speed_correction_percent"
 CONF_FAST_START = "fast_start"
 CONF_AUTO_SPEED = "auto_speed_calibration"
+CONF_LEARNED_SPEED = "learned_speed"
+CONF_LEARNED_SPEED_NONE = "learned_speed_none"
 CONF_AUDD_THOROUGH = "audd_thorough"
 FAST_START_SECONDS = 30.0
 MAX_SPEED_CORRECTION = 10
@@ -236,6 +239,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return the provider settings."""
+        source_options = await self._audio_source_options()
+        learned = await self._learned_speeds(source_options)
         return (
             ConfigEntry(
                 key=CONF_AUDD_API_TOKEN,
@@ -252,7 +257,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 key=CONF_AUDIO_SOURCES,
                 type=ConfigEntryType.STRING,
                 default_value=[],
-                options=await self._audio_source_options(),
+                options=source_options,
                 multi_value=True,
                 required=False,
                 depends_on=CONF_ALL_AUDIO_SOURCES,
@@ -314,6 +319,26 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                     "Turn off to use the fixed speed correction below."
                 ),
             ),
+            # what calibration learned, per source (read-only; shown only while it is on)
+            ConfigEntry(
+                key=CONF_LEARNED_SPEED if learned else CONF_LEARNED_SPEED_NONE,
+                type=ConfigEntryType.LABEL,
+                required=False,
+                label=f"Learned speed for AudD: {learned}"
+                if learned
+                else (
+                    "Speed for AudD not calibrated yet: it is found the first time AudD misses a "
+                    "track"
+                ),
+                translation_params=[learned] if learned else None,
+                description=(
+                    "Found by the automatic speed calibration from AudD's answers, per source, "
+                    "and refined after every identification by AudD. '(?)' means found once and "
+                    "not confirmed yet."
+                ),
+                depends_on=CONF_AUTO_SPEED,
+                depends_on_value=True,
+            ),
             ConfigEntry(
                 key=CONF_FAST_START,
                 type=ConfigEntryType.BOOLEAN,
@@ -363,12 +388,14 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 advanced=True,
                 label="Speed correction for AudD (%)",
                 description=(
-                    "Samples sent to AudD are played this much faster (positive) or slower "
-                    "(negative); e.g. -2 for a turntable that runs about 2 % fast. With automatic "
-                    "speed calibration on, a value other than 0 is only the starting point (no "
-                    "calibration requests are spent) and the learned speed is used from then on; "
-                    "with it off, this value is always used. Local recognition is not affected."
+                    "Used when automatic speed calibration is off: samples sent to AudD are "
+                    "played this much faster (positive) or slower (negative); e.g. -2 for a "
+                    "turntable that runs about 2 % fast. A value set before the calibration "
+                    "learned anything is its starting point (no calibration requests are spent). "
+                    "Local recognition is not affected."
                 ),
+                depends_on=CONF_AUTO_SPEED,
+                depends_on_value=False,
             ),
             ConfigEntry(
                 key=CONF_SAVE_SAMPLES,
@@ -482,6 +509,27 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             load_calibrations, self._storage_dir() / CALIBRATION_FILENAME
         )
         return stored.get(key) or start_from_setting(self._speed_correction())
+
+    async def _learned_speeds(self, source_options: list[ConfigValueOption]) -> str:
+        """Return e.g. 'Sendspin: Lenco -1.45 %' for every calibrated source, '' if none."""
+        if not self._auto_speed():
+            return ""
+        try:
+            stored = await asyncio.to_thread(
+                load_calibrations, self._storage_dir() / CALIBRATION_FILENAME
+            )
+        except Exception:  # noqa: BLE001 - the settings page must always open
+            return ""
+        names = {
+            str(option.value).partition("|")[2]: str(option.title).removesuffix(NOT_ALLOWED)
+            for option in source_options
+        }
+        parts = [
+            f"{names.get(key, key)} {cal.estimate:+.2f} %" + ("" if cal.calibrated else " (?)")
+            for key, cal in sorted(stored.items())
+            if cal.state != UNCALIBRATED
+        ]
+        return ", ".join(parts)
 
     async def _store_calibration(self, key: str, calibration: SpeedCalibration) -> None:
         snapshot = SpeedCalibration.from_json(calibration.to_json())  # the engine keeps changing it
