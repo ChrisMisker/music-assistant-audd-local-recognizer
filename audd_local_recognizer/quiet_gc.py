@@ -38,3 +38,14 @@ class QuietCollector:
         """Run a full collection; return the number of unreachable objects found."""
         self._last = time.monotonic() if now is None else now
         return gc.collect()
+
+
+def tracked_objects() -> int:
+    """
+    Return how many objects the collector tracks in the whole process (blocking, ~1 list).
+
+    A full collection walks all of them: ~1 ms per 1,000 on the HA Blue (2026-12-04). Logged
+    at debug level after each quiet collection, to see whether Music Assistant's heap grows
+    during a session (the pause grew from 334 to 539 ms on 2026-12-04).
+    """
+    return len(gc.get_objects())

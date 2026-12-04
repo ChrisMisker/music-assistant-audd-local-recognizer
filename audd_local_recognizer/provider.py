@@ -38,7 +38,7 @@ from .noise_floor import (
     save_noise_floor,
 )
 from .quiet_gc import SILENCE_SECONDS as QUIET_GC_SILENCE_SECONDS
-from .quiet_gc import QuietCollector
+from .quiet_gc import QuietCollector, tracked_objects
 from .recording import (
     FLUSH_SECONDS,
     MAX_RECORDING_SECONDS,
@@ -978,12 +978,18 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         try:
             async with self._loopwatch.busy("gc in a silence"):
                 found = await asyncio.to_thread(self._quiet_gc.collect)
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if not self.logger.isEnabledFor(logging.DEBUG):
+                return
+            async with self._loopwatch.busy("gc object count"):
+                tracked = await asyncio.to_thread(tracked_objects)
         finally:
             self._quiet_gc.running = False
         self.logger.debug(
-            "Collected garbage in a silence: %d unreachable objects, %.0f ms",
+            "Collected garbage in a silence: %d unreachable objects, %.0f ms, %d objects tracked",
             found,
-            (time.monotonic() - started) * 1000,
+            elapsed_ms,
+            tracked,
         )
 
     def _save_snapshot_soon(self) -> None:

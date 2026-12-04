@@ -23,9 +23,12 @@ recognized **locally**, without any external service.
 - **Official APIs only.** New music is identified through AudD's documented API (a paid service with a free trial) with
   your own token, used within its terms. No unofficial or reverse-engineered services that can break
   or get blocked without warning.
-- **Light enough for simple hardware.** Developed and tested on a Home Assistant Blue (a 2019 ARM
-  board). Fingerprinting takes a fraction of a second per 12 seconds of music and runs at low
-  priority, so playback isn't disturbed. One extra Python package, no extra add-ons or services.
+- **Lightweight, also on simple hardware.** Developed and tested on a Home Assistant Blue (a 2019
+  ARM board). Fingerprinting takes about half a second of one CPU core per 12 seconds of music and
+  runs at low priority, so playback isn't disturbed. It adds one Python package (SciPy) to Music
+  Assistant and nothing else: no add-on, container, external service, machine-learning model or
+  database server (the fingerprints live in one SQLite file). Heavy work stays out of Music
+  Assistant's main loop.
 - **More than a title.** Besides title, artist, album and artwork it knows the track's length and
   where you are in the song, so Music Assistant and players that support it show a progress bar
   with position and length, also after you drop the needle in the middle of a track.
@@ -41,6 +44,10 @@ recognized **locally**, without any external service.
 - **Automatic silence detection:** the provider learns the noise level between tracks of each
   source, so track changes are found on any turntable, preamp or input level.
 - **The title goes sooner when a side has ended:** after 12 seconds of silence (was 30).
+- **Lighter:** the fingerprint code is now part of the provider instead of a package that also
+  loaded plotting and image libraries: about 27 MB less memory in Music Assistant and shorter
+  pauses for Python's memory clean-up. The fingerprints are exactly the same; nothing is learned
+  again.
 
 **0.11.0** (2026-12-04)
 - **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was
@@ -138,8 +145,8 @@ Updates of the provider come through the Marketplace as well.
 - **Silence detection** (from 0.12): the noise level measured in the gaps between tracks (a few
   numbers per source, no audio) is stored in `noise_floor.json` in the provider's data folder.
   Nothing is sent.
-- The **local fingerprints are computed by this provider** (Panako fingerprints via
-  [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant
+- The **local fingerprints are computed by this provider** (Panako-style fingerprints) and are
+  stored only on your Music Assistant
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never
   uploaded or shared.
 - **Covers from Deezer** are checked with one small request without audio (a HEAD request to
@@ -171,6 +178,11 @@ and removing the provider deletes it. Details: [Disk space](docs/disk-space.md).
 ## Licence
 
 [Apache License 2.0](LICENSE), the same licence as Music Assistant.
+
+The fingerprint code (`audd_local_recognizer/panako.py`) is adapted from
+[audalign](https://github.com/benfmiller/audalign) by Ben Miller (MIT licence) and the
+spectrogram of [matplotlib](https://matplotlib.org) (matplotlib licence); both licences are
+included in that file.
 
 *Developed by Chris Misker, with the help of [Claude Code](https://claude.com/claude-code).*
 

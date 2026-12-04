@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+
 from audd_local_recognizer.quiet_gc import QuietCollector
 
 
@@ -14,3 +16,14 @@ def test_collects_only_when_quiet_and_not_too_often() -> None:
     assert collector.due(quiet=True, now=1120.0)
     collector.running = True
     assert not collector.due(quiet=True, now=2000.0)  # one at a time
+
+
+def test_tracked_objects_counts_the_process_heap() -> None:
+    from audd_local_recognizer.quiet_gc import tracked_objects  # noqa: PLC0415
+
+    gc.collect()  # garbage from earlier tests would vanish in between
+    before = tracked_objects()
+    keep = [[i] for i in range(5000)]  # lists are tracked
+    gc.collect()
+    assert tracked_objects() >= before + 5000
+    assert keep

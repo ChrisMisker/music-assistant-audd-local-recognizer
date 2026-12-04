@@ -37,6 +37,13 @@ Works out of the box on more turntables.
   of each source in the quiet gaps between tracks (about one record side) and puts the thresholds
   just above it: 97–100 % of the gaps found in every simulated setup, the original unchanged. The
   learned level is shown in the advanced settings (*Automatic silence detection*, on by default).
+- **Lighter on your server.** The provider used a fingerprint package that, to compute one
+  spectrogram, also loaded plotting, image and audio-file libraries. Its fingerprint code is now
+  part of the provider: about 27 MB less memory in Music Assistant, and ~48,000 fewer objects
+  for Python's periodic memory clean-up, which pauses all of Music Assistant while it runs
+  (about 50 ms shorter each time on a Home Assistant Blue). The fingerprints are exactly the
+  same (checked on 144 windows of 12 real recordings, every hash): nothing is learned again.
+  The requirement is now SciPy, which was already installed with the old package.
 - **The title goes sooner when the record has ended:** after 12 seconds of silence instead of
   30, Music Assistant shows your source again. Most pauses between tracks are 4 to 7 seconds and
   keep the title; in the test recordings about 1 in 16 track changes had a longer pause, where
