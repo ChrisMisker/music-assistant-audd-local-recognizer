@@ -12,12 +12,20 @@ original unchanged (100 %, no false gap); only heavy noise keeps a few false gap
 into it). An extra music-relative condition did not help (measured).
 
 What counts as a measurement of the floor: a quiet run BETWEEN music (a gap between tracks, the
-run-in groove) that is flat (FLAT_DB between its inner chunks), at least BELOW_MUSIC_DB below the
-median of the last MUSIC_HISTORY_CHUNKS music chunks, MIN_RUN_SECONDS..MAX_RUN_SECONDS long, ended
-by music and free of digital zeros. Longer silences are ignored: a lifted arm or an idle source can
-be far quieter than the groove. About half of the real gaps qualify (fades make the rest uneven).
-The floor is a low quantile of the last MAX_RUNS measurements, used once MIN_RUNS were seen and
-enough of them agree; until then the default thresholds apply (about one record side).
+run-in groove), at least BELOW_MUSIC_DB below the median of the last MUSIC_HISTORY_CHUNKS music
+chunks, MIN_RUN_SECONDS..MAX_RUN_SECONDS long, ended by music and free of digital zeros, whose
+SETTLED END is flat: the chunks from the first one within FLAT_DB of the run's minimum (a gap often
+starts in the previous track's fade-out) up to the last but one. Longer silences are ignored: a
+lifted arm or an idle source can be far quieter than the groove.
+The floor is the LOWEST group of measurements that agree within AGREE_DB (at least MIN_RUNS and
+AGREE_SHARE of the last MAX_RUNS): a quiet, flat part inside a song is never quieter than the groove
+noise under it, so it cannot lift the floor, and a few lifted-arm runs below it cannot pull it down
+once enough gaps were measured. Until then the default thresholds apply.
+Why the settled end and the lowest group (2026-12-04, after a regression replay): measuring whole
+runs, real gaps mostly failed the flatness test (fades) while a flat quiet intro (-31 dBFS under
+music at -13) was measured five times in a row, so a new installation's first loud record learned
+-34 instead of -48.5 dBFS and cut tracks in the middle. With a fresh learner per recording session
+(85 sessions): learned in 51 (was 15), after a median 12 min (was 22), never more than 3 dB off.
 """
 
 from __future__ import annotations
@@ -36,16 +44,15 @@ SILENCE_ABOVE_FLOOR_DB = 4.0
 RESUME_ABOVE_FLOOR_DB = 14.0
 MIN_RUN_SECONDS = 2.0
 MAX_RUN_SECONDS = 30.0
-FLAT_DB = 3.0
+FLAT_DB = 3.0  # settled end of a run: within this of the run's minimum, and flat within it
 BELOW_MUSIC_DB = 15.0
 QUIET_CEILING_DBFS = -30.0  # never learn audio louder than this as a floor
 MUSIC_HISTORY_CHUNKS = 30
 MIN_MUSIC_CHUNKS = 10
 MAX_RUNS = 50
-MIN_RUNS = 5
+MIN_RUNS = 3  # agreeing measurements before the floor is used
 AGREE_DB = 3.0
-MIN_AGREEING = 3
-FLOOR_QUANTILE = 0.3
+AGREE_SHARE = 0.2  # ... and at least this share of the stored ones
 LOWEST_FLOOR_DBFS = -90.0
 DROPOUT_LEVEL_DBFS = -119.0  # digital zeros (pcm_dbfs gives -120): a dropout, not groove noise
 NOISE_FLOOR_FILENAME = "noise_floor.json"
@@ -63,13 +70,13 @@ class NoiseFloor:
     @property
     def learned(self) -> float | None:
         """Return the learned floor in dBFS, or None while too few runs agree."""
-        runs = self.runs[-MAX_RUNS:]
-        if len(runs) < MIN_RUNS:
-            return None
-        estimate = _quantile(runs, FLOOR_QUANTILE)
-        if sum(1 for run in runs if abs(run - estimate) <= AGREE_DB) < MIN_AGREEING:
-            return None
-        return round(estimate, 1)
+        runs = sorted(self.runs[-MAX_RUNS:])
+        needed = max(MIN_RUNS, AGREE_SHARE * len(runs))
+        for i, lowest in enumerate(runs):
+            group = [run for run in runs[i:] if run <= lowest + AGREE_DB]
+            if len(group) >= needed:
+                return round(statistics.median(group), 1)
+        return None
 
     @property
     def floor(self) -> float:
@@ -111,8 +118,11 @@ class NoiseFloor:
         self._reset_run()
         if not run or not MIN_RUN_SECONDS <= seconds <= MAX_RUN_SECONDS:
             return False
-        core = run[1:-1] if len(run) > 3 else run  # the edge chunks straddle music
-        if max(core) - min(core) > FLAT_DB:
+        lowest = min(run)
+        start = next(i for i, level in enumerate(run) if level <= lowest + FLAT_DB)
+        core = run[start:]
+        core = core[:-1] if len(core) > 2 else core  # the last chunk may straddle the music
+        if len(core) < 2 or max(core) - min(core) > FLAT_DB:
             return False
         self.runs = [*self.runs[-(MAX_RUNS - 1) :], round(statistics.median(core), 2)]
         return True
@@ -139,14 +149,6 @@ class NoiseFloor:
     def snapshot(self) -> NoiseFloor:
         """Return a copy of the measurements (the engine keeps feeding this one)."""
         return NoiseFloor(runs=list(self.runs))
-
-
-def _quantile(values: list[float], q: float) -> float:
-    ordered = sorted(values)
-    position = q * (len(ordered) - 1)
-    low = math.floor(position)
-    high = min(low + 1, len(ordered) - 1)
-    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
 
 
 def _finite(value: Any) -> bool:

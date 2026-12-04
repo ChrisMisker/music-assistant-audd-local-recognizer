@@ -51,7 +51,7 @@ def test_one_side_of_gaps_learns_the_floor() -> None:
     assert side(floor, gaps[-1:]) == 1
     learned = floor.learned
     assert learned is not None
-    assert learned == pytest.approx(-61.75, abs=0.1)
+    assert learned == pytest.approx(-61.5)
     assert floor.silence_dbfs == pytest.approx(learned + 4)
     assert floor.resume_dbfs == pytest.approx(learned + 14)
 
@@ -72,6 +72,23 @@ def test_runs_that_are_no_measurement(gap: list[float], why: str) -> None:
     assert floor.runs == []
 
 
+def test_a_gap_that_starts_in_a_fade_out_is_measured_at_its_settled_end() -> None:
+    floor = NoiseFloor()
+    assert side(floor, [[-36.0, -40.0, -44.0, -47.0, -48.5, -48.0, -48.6, -48.4, -45.0]]) == 1
+    assert floor.runs == [pytest.approx(-48.4)]  # from -47 on: the fade is skipped
+
+
+def test_quiet_flat_song_parts_cannot_lift_the_floor() -> None:
+    # a loud record whose intro is flat and quiet (In The Air Tonight: -31 dBFS under -13)
+    floor = NoiseFloor(runs=[-31.0, -32.5, -31.4, -30.8, -31.7, -48.6, -48.4, -48.5])
+    assert floor.learned == pytest.approx(-48.5)
+
+
+def test_a_few_lifted_arm_runs_cannot_pull_the_floor_down() -> None:
+    floor = NoiseFloor(runs=[-48.5] * 41 + [-70.0] * 9)
+    assert floor.learned == pytest.approx(-48.5)
+
+
 def test_no_measurement_before_enough_music() -> None:
     floor = NoiseFloor()
     assert feed(floor, [MUSIC] * 5 + [-60.0] * 4 + [MUSIC]) == 0
@@ -81,11 +98,6 @@ def test_disagreeing_runs_are_not_used() -> None:
     floor = NoiseFloor(runs=[-50.0, -56.0, -62.0, -68.0, -74.0])
     assert floor.learned is None
     assert floor.floor == DEFAULT_FLOOR_DBFS
-
-
-def test_a_few_quiet_bits_of_music_do_not_lift_the_floor() -> None:
-    floor = NoiseFloor(runs=[-61.0] * 10 + [-40.0] * 4)
-    assert floor.learned == pytest.approx(-61.0)
 
 
 def test_only_the_latest_runs_count() -> None:
