@@ -9,8 +9,9 @@ this after installing). Measures, on 12 s of synthetic music in the real Sendspi
 
 - fingerprint 1/16 (lookups after 30 s, learning) and 1/4 (fast start), resampling included;
 - the AudD sample (WAV encoding with a speed correction);
-- the longest time a 1 ms ticker thread waited for the GIL during that work: MA's event loop
-  shares the GIL, and a wait > ~75 ms lets Sendspin put 100 ms of silence into the source;
+- the longest time a 1 ms ticker thread waited for the GIL during that work (automatic garbage
+  collection off): MA's event loop shares the GIL, and a wait > ~75 ms lets Sendspin put 100 ms
+  of silence into the source;
 - with --db: lookups of stored reference windows against the real database, READ-ONLY
   (sqlite mode=ro; nothing is written, no schema check or migration runs).
 
@@ -22,6 +23,7 @@ Runs at low priority (nice 15) and takes ~20-40 s on the HA Blue; deploy only wh
 from __future__ import annotations
 
 import argparse
+import gc
 import importlib
 import json
 import os
@@ -125,13 +127,23 @@ class GilTicker:
 
     @contextmanager
     def running(self) -> Iterator[GilTicker]:
-        """Tick while the block runs."""
+        """
+        Tick while the block runs, without Python's automatic garbage collection.
+
+        A full collection of this test process (~150k objects, ~140 ms on the HA Blue) stops every
+        thread and would be counted as our work; when it comes depends on the process's history,
+        not on the code under test (2026-12-04: it appeared once audalign's 48k objects were gone).
+        In MA the full collection runs in a silence (quiet_gc.py), and it is timed apart there.
+        """
+        gc.collect()
+        gc.disable()
         self._thread.start()
         try:
             yield self
         finally:
             self._stop.set()
             self._thread.join()
+            gc.enable()
 
 
 def timed(func: Callable[[], Any], runs: int) -> list[float]:
