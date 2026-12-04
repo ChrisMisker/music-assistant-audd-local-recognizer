@@ -10,6 +10,10 @@ Works out of the box on more turntables.
   first time AudD misses a track. Not spent when you have set a speed correction yourself (that
   value is the starting point). Turn it off under *Automatic speed calibration for AudD* to keep
   the old behaviour.
+- **Your own silence thresholds are replaced by the learned ones** (the new setting *Automatic
+  silence detection* is on by default). If you had changed *Silence threshold* or *Resume
+  threshold*, turn the new setting off to keep using them. Until the noise level is learned
+  (about one record side per source), the default thresholds apply.
 
 ### Improved
 
@@ -26,6 +30,13 @@ Works out of the box on more turntables.
   the learned speed: if AudD still names it, nothing changes; if not, the speed is searched again
   on that track. The learned speed is shown in the settings, with a button *Check the learned
   speed again*; the manual speed correction is greyed out while calibration is on.
+- **Track changes are found on any turntable, preamp or input level.** The silence between
+  tracks was a fixed level (−45 dBFS), tuned on one turntable whose groove noise sits just below
+  it. Simulated on 48 hours of recordings with 862 track gaps, a quieter input gave hundreds of
+  false track changes and a noisier one found almost none. The provider now learns the noise level
+  of each source in the quiet gaps between tracks (about one record side) and puts the thresholds
+  just above it: 97–100 % of the gaps found in every simulated setup, the original unchanged. The
+  learned level is shown in the advanced settings (*Automatic silence detection*, on by default).
 
 ## 0.11.0 (2026-12-04)
 

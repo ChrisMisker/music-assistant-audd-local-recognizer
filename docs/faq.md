@@ -48,4 +48,13 @@ requests:
    tries use your setting, then 1 % slower, your setting, 1 % faster, and so on, at no extra
    requests.
 
+**Track changes are missed, or a quiet part of a track is taken as a track change.** From 0.12
+*Automatic silence detection* (advanced setting, on by default) learns the noise level between
+tracks of each source in about one record side; until then the default thresholds (-45/-35 dBFS)
+apply. The `Analysis started` line in the log shows the thresholds in use, and *Learned noise level
+between tracks* in the settings shows what was learned. On a very noisy input (groove noise or hum
+not far below the music) a quiet fade-out can still end a track early: a cleaner connection, or a
+higher input level, helps. With automatic detection off, set the thresholds yourself (see
+[Settings](settings.md)).
+
 [Back to the README](../README.md)

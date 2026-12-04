@@ -38,6 +38,8 @@ recognized **locally**, without any external service.
 - **Automatic speed calibration:** AudD finds your music without setting a speed correction. The
   first time AudD misses a track, the same sample is tried at other speeds (a one-off of up to
   usually about 10, at most about 25 requests per source); later identifications refine the speed.
+- **Automatic silence detection:** the provider learns the noise level between tracks of each
+  source, so track changes are found on any turntable, preamp or input level.
 
 **0.11.0** (2026-12-04)
 - **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was
@@ -132,6 +134,9 @@ Updates of the provider come through the Marketplace as well.
   speed, and only if AudD no longer names it is the speed searched again on that track (at most
   twice a day). Also on request: *Check the learned speed again* in the settings. The learned speed is
   stored on your server, in `speed_calibration.json` in the provider's data folder.
+- **Silence detection** (from 0.12): the noise level measured in the gaps between tracks (a few
+  numbers per source, no audio) is stored in `noise_floor.json` in the provider's data folder.
+  Nothing is sent.
 - The **local fingerprints are computed by this provider** (Panako fingerprints via
   [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never
