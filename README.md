@@ -34,7 +34,7 @@ recognized **locally**, without any external service.
 
 ## What's new
 
-**0.11.0** (unreleased)
+**0.11.0** (2026-12-04)
 - **Known records are named sooner:** the first local look now comes after 4 and 8 seconds (was
   12). In replays of all test recordings about 45 % of known tracks were named after 4 or 8 s.
 - **New tracks get their AudD name a few seconds sooner;** about 1 to 2 % more AudD requests.

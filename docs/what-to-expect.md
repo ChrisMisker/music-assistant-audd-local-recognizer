@@ -2,13 +2,13 @@
 
 Recognition is not instant: the provider needs to hear a piece of each track first. Measured on
 a real turntable (November 2026, version 0.9, about 20 sides of 9 records, AudD speed correction
-set for that turntable):
+set for that turntable; the rows for known tracks updated for 0.11, November-December 2026):
 
 | Situation | Title appears after | AudD requests |
 |---|---|---|
 | **A track you have never played** (identified by AudD) | usually **27–33 seconds**; on some records 1–2.5 minutes | usually 1; on some records 2–5 |
-| **A track you have played before** (recognized locally) | usually **13–20 seconds** (e.g. 24 of 24 tracks of one record, 10 of 10 of another) | 0 |
-| **The needle dropped in the middle of a known track** | 14–26 seconds; the position in the song 8–14 seconds later | 0 |
+| **A track you have played before** (recognized locally) | often **4–8 seconds**, usually within **20 seconds** (e.g. 9 of 9 tracks of one side after 4–8 s; a live side 4 of 4 after 8–12 s) | 0 |
+| **The needle dropped in the middle of a known track** | 13–25 seconds; the position in the song up to about 10 seconds later | 0 (once 1, when the position stays uncertain) |
 | **A track AudD doesn't identify** | not shown; the provider keeps trying sparingly | up to 20 per track |
 
 **Honest notes:** AudD knows some recordings only in parts (in one test only 2 of 11 stretches of
@@ -27,8 +27,8 @@ Why it takes this long:
   counts). This avoids showing a wrong title.
 
 So: **the first time you play a record, expect about half a minute per track before the title
-shows (usually one AudD request). The next times tracks are recognized locally within about
-15–20 seconds, for free.**
+shows (usually one AudD request). The next times tracks are recognized locally, often within
+4 to 8 seconds and usually within 20, for free.**
 
 ## Tips for the best results
 

@@ -10,13 +10,16 @@ The provider logs what it does and why at INFO level, in the Music Assistant log
 | `Track boundary (no gap): …` | The track should have ended but there was no silence (a gapless record): listening for the next track. |
 | `No longer showing the previous track: …` | A new track started that is not recognized yet: Music Assistant shows the source again instead of the previous title. |
 | `Stream dropout: … ignored` | The audio stream delivered digital silence (a network/stream hiccup, not your record): the current track continues (up to 60 s in an identified track, 10 s otherwise). |
-| `LOCAL HIT: … votes=8 ratio=0.889` | Recognized locally. More votes means more certain (6+ needed in one check). |
+| `LOCAL HIT: … votes=8 moments=4 ratio=0.889` | Recognized locally. More votes means more certain (6+ from at least 2 distinct moments of sound needed in one check). |
 | `LOCAL CANDIDATE: … votes=1 -> rejected` | A coincidental match, correctly ignored. |
 | `AudD attempt n/20` / `AudD HIT` / `AudD: no match` | An AudD request and its outcome. |
 | `Identified … via local after 31s` | The track was recognized (locally or via AudD), and when. |
 | `LOCAL CANDIDATE: … votes=2 acc=4 -> pending` | A weak match; `acc` adds up the votes of this track that line up in time with an earlier play (6 needed). |
 | `LOCAL HIT: … lookups=3 shift=+0.42s … -> accepted (time-consistent)` | Recognized from evidence added up over several lookups. |
 | `Learned … references` | Fingerprints stored for future local recognition. |
+| `not learning the parts of … that 2 earlier plays already cover` | A known track: nothing new to store for the parts two plays already cover (from 0.11). |
+| `Position of … uncertain …` / `Position of … decided later` | Recognized locally, but where you are in the song was not certain yet (e.g. after a needle drop); a few seconds later more evidence settled it. |
+| `Asking AudD for the position of … (recognized locally)` | The position stayed uncertain: AudD is asked once for this track, and the answer is stored (from 0.11). |
 | `AudD: no match: …` | AudD found nothing; the reason follows (e.g. `no result`, `error 300`). |
 | `AudD sample has … stream hole(s)` | The stream had many short dropouts: the provider waits once for a cleaner sample (or sends it anyway). |
 | `Asking AudD whether … has ended` | After a needle drop, AudD's position said the track has ended: AudD is asked once more (up to 3 tries). |

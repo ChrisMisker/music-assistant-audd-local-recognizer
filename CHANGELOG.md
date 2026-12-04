@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.0 (2026-12-04)
 
 Faster and lighter: a record you have played before is often named after 4 to 8 seconds instead
 of 12 or more, new tracks get their AudD name a little sooner, and the recognizer does less work
@@ -55,6 +55,12 @@ while you listen.
   it improves with every play, and version 2 (your record's own track list) is the real fix.
 - **One track for 'Title - Live' and 'Title (live)'.** AudD returns both spellings of the same
   recording; they are now one track (the database is updated on the first start, nothing is lost).
+
+### Documentation
+
+- The README is shorter: why this recognizer, installation, privacy and a summary of disk space;
+  the details (what to expect and tips, AudD costs and requests, settings, limitations, questions,
+  troubleshooting and log lines, disk space) moved to the `docs/` folder, linked from the README.
 
 ### Logs
 
