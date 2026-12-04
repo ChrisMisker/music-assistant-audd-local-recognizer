@@ -15,7 +15,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from music_assistant_models.config_entries import ConfigEntry, ConfigValueOption
+from music_assistant_models.config_entries import (
+    ConfigActionResult,
+    ConfigEntry,
+    ConfigValueOption,
+)
 from music_assistant_models.enums import ConfigEntryType, MediaType, ProviderFeature
 from music_assistant_models.streamdetails import StreamMetadata
 
@@ -86,6 +90,7 @@ CONF_FAST_START = "fast_start"
 CONF_AUTO_SPEED = "auto_speed_calibration"
 CONF_LEARNED_SPEED = "learned_speed"
 CONF_LEARNED_SPEED_NONE = "learned_speed_none"
+CONF_ACTION_RECHECK_SPEED = "recheck_speed"
 CONF_AUDD_THOROUGH = "audd_thorough"
 FAST_START_SECONDS = 30.0
 MAX_SPEED_CORRECTION = 10
@@ -152,6 +157,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         # the source's own metadata at session start: shown again when our track has ended
         self._placeholders: dict[str, StreamMetadata | None] = {}
         self._calibration_lock = asyncio.Lock()
+        self._calibration_keys: dict[str, str] = {}  # session id -> calibration key
         self._recorders: dict[str, tuple[InputRecorder, asyncio.Lock]] = {}
         self._session_logs: dict[str, SessionLog] = {}
         # sessions whose recording was split at a long silence, and their PCM format
@@ -336,6 +342,23 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                     "Found by the automatic speed calibration from AudD's answers, per source, "
                     "and refined after every identification by AudD. '(?)' means found once and "
                     "not confirmed yet."
+                ),
+                depends_on=CONF_AUTO_SPEED,
+                depends_on_value=True,
+            ),
+            ConfigEntry(
+                key=CONF_ACTION_RECHECK_SPEED,
+                type=ConfigEntryType.ACTION,
+                action=CONF_ACTION_RECHECK_SPEED,
+                required=False,
+                advanced=True,
+                label="Check the learned speed again",
+                description=(
+                    "For a new turntable, cartridge or speed adjustment: the next track that is "
+                    "recognized locally is sent to AudD once at the learned speed; if AudD no "
+                    "longer names it, the speed is searched again on that track (usually about "
+                    "10 requests). The learned speed is kept until a better one is found. This "
+                    "also happens by itself after 3 tracks in a row AudD did not identify."
                 ),
                 depends_on=CONF_AUTO_SPEED,
                 depends_on_value=True,
@@ -532,6 +555,43 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         ]
         return ", ".join(parts)
 
+    async def handle_config_action(
+        self, action: str
+    ) -> tuple[ConfigEntry, ...] | ConfigActionResult | None:
+        """Handle the settings buttons."""
+        if action != CONF_ACTION_RECHECK_SPEED:
+            return await super().handle_config_action(action)
+        path = self._storage_dir() / CALIBRATION_FILENAME
+        live = {
+            key: engine.calibration
+            for key, engine in self._calibration_engines()
+            if engine.calibration is not None
+        }
+        stored = await asyncio.to_thread(load_calibrations, path)
+        checked = 0
+        for key, calibration in {**stored, **live}.items():
+            if calibration.request_check():
+                checked += 1
+                await self._store_calibration(key, calibration)
+        self.logger.info(
+            "Speed calibration: check requested from the settings for %d source(s)", checked
+        )
+        if not checked:
+            return ConfigActionResult(
+                message="No source has a learned speed yet: it is found the first time AudD "
+                "misses a track."
+            )
+        return ConfigActionResult(
+            message="The learned speed is checked on the next track that is recognized locally."
+        )
+
+    def _calibration_engines(self) -> list[tuple[str, RecognitionEngine]]:
+        return [
+            (self._calibration_keys[session_id], engine)
+            for session_id, engine in self._engines.items()
+            if session_id in self._calibration_keys
+        ]
+
     async def _store_calibration(self, key: str, calibration: SpeedCalibration) -> None:
         snapshot = SpeedCalibration.from_json(calibration.to_json())  # the engine keeps changing it
         async with self._calibration_lock:
@@ -613,6 +673,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         # per device: the item id survives a source moving to another provider instance
         calibration_key = str(streamdetails.item_id)
         calibration = await self._speed_calibration(calibration_key)
+        self._calibration_keys[session_id] = calibration_key
         self.logger.info(
             "Analysis started: session=%s source=%s|%s format=%dHz/%dch/%s "
             "silence<=%ddBFS resume>=%ddBFS gap>=%ds AudD speed correction %+.1f%% (%s) "
@@ -931,6 +992,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
     async def cancel(self, session_id: str) -> None:
         """End a live session and drop its in-memory state (the DB is untouched)."""
         self._placeholders.pop(session_id, None)
+        self._calibration_keys.pop(session_id, None)
         if (engine := self._engines.pop(session_id, None)) is not None:
             engine.close()
             self.logger.info("Analysis ended: session=%s", session_id)
@@ -950,6 +1012,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
     async def _finalize(self, session_id: str) -> AudioAnalysisData | None:
         """Live sources are never finalized; nothing is stored in MA either way."""
         self._placeholders.pop(session_id, None)
+        self._calibration_keys.pop(session_id, None)
         if (engine := self._engines.pop(session_id, None)) is not None:
             engine.close()
         if not self._engines:

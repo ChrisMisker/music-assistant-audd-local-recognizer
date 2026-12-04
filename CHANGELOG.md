@@ -21,6 +21,11 @@ Works out of the box on more turntables.
   AudD names the song, and refines it with every later identification. Simulated on 40 samples
   measured at 12+ speeds, for turntables up to 3-4 % off: 75-82 % of tracks identified, against
   5-80 % with the fixed 0 % default.
+- **A new turntable is noticed, an obscure record is not mistaken for one.** After 3 tracks in
+  a row AudD did not identify, the next track recognized locally (one AudD knows) is sent once at
+  the learned speed: if AudD still names it, nothing changes; if not, the speed is searched again
+  on that track. The learned speed is shown in the settings, with a button *Check the learned
+  speed again*; the manual speed correction is greyed out while calibration is on.
 
 ## 0.11.0 (2026-12-04)
 

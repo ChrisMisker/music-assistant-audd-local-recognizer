@@ -56,6 +56,10 @@
       "label": "Speed for AudD not calibrated yet: it is found the first time AudD misses a track",
       "description": "Found by the automatic speed calibration from AudD's answers, per source, and refined after every identification by AudD. '(?)' means found once and not confirmed yet."
     },
+    "recheck_speed": {
+      "label": "Check the learned speed again",
+      "description": "For a new turntable, cartridge or speed adjustment: the next track that is recognized locally is sent to AudD once at the learned speed; if AudD no longer names it, the speed is searched again on that track (usually about 10 requests). The learned speed is kept until a better one is found. This also happens by itself after 3 tracks in a row AudD did not identify."
+    },
     "fast_start": {
       "label": "Faster recognition at the start of known tracks",
       "description": "Stores more fingerprints of the first 30 seconds of every track, so a record you play again from the start is usually recognized within 12-18 seconds without asking AudD. Uses about 25 % more disk space; turn off for a very large collection. Applies to tracks learned (or played again) from now on."

@@ -42,6 +42,12 @@ MAX_DRY_SWEEPS = 2
 DRY_SWEEP_PAUSE_SECONDS = 24 * 3600
 TENTATIVE_MISSED_TRACKS = 2  # tracks missed at the estimate before a tentative one is dropped
 TENTATIVE_MISSED_ATTEMPTS = 4  # misses of one track that count it as missed
+# A calibrated source whose estimate stops working (another turntable, a changed speed) looks
+# just like an obscure record AudD doesn't know. So after SUSPECT_TRACKS unidentified tracks in a
+# row nothing is thrown away: the next track recognized LOCALLY (AudD named it before) is sent
+# once at the estimate. A hit clears the doubt; a miss starts a sweep on that known track, in
+# which only that song counts. A sweep that finds nothing keeps the estimate.
+SUSPECT_TRACKS = 3
 # Retries of a calibrated source: the estimate itself every third attempt (AudD is not
 # deterministic: an identical sample can hit on a second try), then its neighbours on both sides.
 AUTO_SPEED_PATTERN = (0.0, -0.5, 0.5, 0.0, -1.0, 1.0)
@@ -64,6 +70,8 @@ class SpeedCalibration:
     last_dry_sweep_at: float = 0.0  # wall clock (time.time())
     hits: int = 0  # identifications that moved the estimate
     tentative_misses: int = 0
+    suspect_tracks: int = 0  # unidentified tracks in a row at a calibrated estimate
+    check_due: bool = False  # check the estimate on the next locally recognized track
     history: list[float] = field(default_factory=list)  # last window centres and hit speeds
 
     @property
@@ -115,24 +123,50 @@ class SpeedCalibration:
             self.state = CALIBRATED
             self.tentative_misses = 0
         self.hits += 1
+        self.suspect_tracks = 0
+        self.check_due = False
         self.estimate = round(self.estimate + LEARNING_RATE * (speed - self.estimate), 3)
         self._remember(speed)
 
-    def record_missed_track(self) -> bool:
+    def record_missed_track(self) -> str | None:
         """
-        Record a track missed at a tentative estimate; return True if the estimate was dropped.
+        Record a track AudD did not identify at the estimate; return what changed, if anything.
 
-        A lone sweep hit may have been one of AudD's rare wrong songs: after
-        TENTATIVE_MISSED_TRACKS tracks without a hit the source is uncalibrated again.
+        'dropped': a tentative estimate (a lone sweep hit may have been one of AudD's rare wrong
+        songs) missed TENTATIVE_MISSED_TRACKS tracks and the source is uncalibrated again.
+        'suspect': a calibrated estimate missed SUSPECT_TRACKS tracks in a row; the next
+        locally recognized track checks it (see SUSPECT_TRACKS).
         """
-        if self.state != TENTATIVE:
+        if self.state == TENTATIVE:
+            self.tentative_misses += 1
+            if self.tentative_misses < TENTATIVE_MISSED_TRACKS:
+                return None
+            self.state = UNCALIBRATED
+            self.tentative_misses = 0
+            return "dropped"
+        if self.state != CALIBRATED:
+            return None
+        self.suspect_tracks += 1
+        if self.suspect_tracks < SUSPECT_TRACKS or self.check_due:
+            return None
+        self.check_due = True
+        return "suspect"
+
+    def request_check(self) -> bool:
+        """Check the estimate on the next locally recognized track (the settings button)."""
+        if self.state != CALIBRATED:
             return False
-        self.tentative_misses += 1
-        if self.tentative_misses < TENTATIVE_MISSED_TRACKS:
-            return False
-        self.state = UNCALIBRATED
-        self.tentative_misses = 0
+        self.check_due = True
         return True
+
+    def check_sweep_allowed(self, now: float) -> bool:
+        """Return whether a check that missed may sweep (the same daily limit as a new source)."""
+        if self.dry_sweeps < MAX_DRY_SWEEPS:
+            return True
+        if now - self.last_dry_sweep_at >= DRY_SWEEP_PAUSE_SECONDS:
+            self.dry_sweeps = 0
+            return True
+        return False
 
     def attempt_speed(self, attempt: int) -> float:
         """Return the speed for the n-th ordinary AudD attempt of a passage (1-based)."""

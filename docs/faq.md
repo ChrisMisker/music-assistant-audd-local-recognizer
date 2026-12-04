@@ -19,8 +19,17 @@ From 0.12 **automatic speed calibration** (on by default) finds this by itself: 
 AudD misses a track, the same sample is tried at other speeds (0.5 % apart, up to ±5 %), the
 middle of the range where AudD names the song becomes your speed, and every later
 identification refines it. It costs a one-off of usually about 10, at most about 25 extra requests per source. The
-log shows `Speed calibration: ...` lines. If AudD still misses most tracks after that, or you
-want to skip the calibration requests:
+log shows `Speed calibration: ...` lines.
+
+**I have a new turntable (or adjusted its speed).** Press *Check the learned speed again* in the
+advanced settings, or just play: after 3 tracks in a row AudD did not identify, the provider
+checks the learned speed on the next track it recognizes locally (a track AudD knows). If AudD
+still names it, the speed is fine and those tracks were simply unknown to AudD; if not, the
+speed is searched again on that track. An obscure record therefore never throws the learned
+speed away.
+
+If AudD still misses most tracks after calibrating, or you want to skip the calibration
+requests:
 
 1. Measure the speed with a phone app, e.g. the free
    [Turntable Speed](https://apps.apple.com/app/id1604670976) for iPhone: put the phone on the

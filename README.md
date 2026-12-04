@@ -127,8 +127,10 @@ Updates of the provider come through the Marketplace as well.
   middle of it), so the provider knows where it ends. After that, no audio of it is sent anywhere.
 - **Speed calibration** (from 0.12, on by default): the first time AudD misses a track, that one
   ~12-second sample is sent again at other speeds (usually about 10 times, at most about 25), to find the
-  speed AudD needs for your turntable. This happens once per source (again only if the learned
-  speed stops working, at most twice a day for a record AudD doesn't know). The learned speed is
+  speed AudD needs for your turntable. This happens once per source. When AudD then misses 3
+  tracks in a row, the next track that is recognized locally is sent once more to check the
+  speed, and only if AudD no longer names it is the speed searched again on that track (at most
+  twice a day). Also on request: *Check the learned speed again* in the settings. The learned speed is
   stored on your server, in `speed_calibration.json` in the provider's data folder.
 - The **local fingerprints are computed by this provider** (Panako fingerprints via
   [audalign](https://pypi.org/project/audalign/)) and are stored only on your Music Assistant

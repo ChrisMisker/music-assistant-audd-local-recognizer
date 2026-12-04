@@ -13,6 +13,10 @@ How many requests to expect:
   track, the same sample is sent at up to 20 other speeds, plus a few to measure the range that
   works: usually about 10, at most about 25 requests, once (on a real turntable ~1.5 % fast: 10). A record AudD doesn't know at any speed stops the
   calibration after two tries for a day. Skipped when you set a speed correction yourself.
+- **Checking the learned speed:** after 3 tracks in a row AudD did not identify (an obscure
+  record, or a changed speed), the next track recognized locally gets 1 request at the learned
+  speed; only if AudD no longer names it, a search for that song follows (usually about 10). The
+  button *Check the learned speed again* does the same at once.
 - **A track you've played before** usually costs **0 requests**: it is recognized locally.
   Occasionally 1, when local recognition takes longer than ~24 seconds.
 - **An unknown track** usually costs **1 to 3 requests**: AudD often doesn't recognize the

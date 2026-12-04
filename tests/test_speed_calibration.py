@@ -210,3 +210,108 @@ async def test_a_sweep_hit_is_kept_when_the_track_ends_while_measuring(make_harn
     await h.play(1, 30)
     assert engine.calibration.state == TENTATIVE
     assert engine.calibration.estimate == -1.0
+
+
+# ------------------------------------------------- checking a calibrated speed (0.12)
+
+
+def test_three_unidentified_tracks_make_a_calibrated_speed_suspect() -> None:
+    cal = SpeedCalibration(estimate=-1.5, state=CALIBRATED)
+    assert cal.record_missed_track() is None
+    assert cal.record_missed_track() is None
+    assert cal.record_missed_track() == "suspect"
+    assert cal.check_due
+    assert cal.estimate == -1.5  # nothing is thrown away
+    cal.record_hit(-1.5)
+    assert (cal.check_due, cal.suspect_tracks) == (False, 0)
+
+
+def test_the_settings_button_asks_for_a_check_of_a_calibrated_speed_only() -> None:
+    assert SpeedCalibration(estimate=-1.5, state=CALIBRATED).request_check()
+    assert not SpeedCalibration().request_check()
+
+
+async def _learn_then_doubt(h: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Learn song 1 via AudD, then play 3 songs AudD doesn't know: the speed becomes suspect."""
+    monkeypatch.setattr(sc, "TENTATIVE_MISSED_ATTEMPTS", 1)  # a track counts after one miss
+    await h.play(1, 40)
+    await h.quiet(3)
+    for song in (5, 6, 7):
+        await h.play(song, 30)
+        await h.quiet(3)
+    assert h.engine.calibration.check_due
+
+
+async def test_an_obscure_record_does_not_throw_the_speed_away(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next known track is sent once at the estimate; AudD names it: the speed was fine."""
+    h = make_harness(
+        audd_window=(-1.75, -1.25),
+        speed_calibration=SpeedCalibration(estimate=-1.5, state=CALIBRATED),
+        durations={1: 300},  # a stored length: no one-off length request competes with the check
+    )
+    await _learn_then_doubt(h, monkeypatch)
+    calls = len(h.wav_speeds)
+    await h.play(1, 40)  # recognized locally, then checked once
+    assert h.wav_speeds[calls:] == [-1.5]
+    cal = h.engine.calibration
+    assert not cal.check_due
+    assert cal.estimate == -1.5
+
+
+async def test_a_new_turntable_is_found_on_a_known_track(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The known track misses at the estimate: a sweep for that song finds the new speed."""
+    h = make_harness(
+        audd_window=(-1.75, -1.25),
+        speed_calibration=SpeedCalibration(estimate=-1.5, state=CALIBRATED),
+        durations={1: 300},  # a stored length: no one-off length request competes with the check
+    )
+    await _learn_then_doubt(h, monkeypatch)
+    h.audd_window = (-3.25, -2.75)  # another turntable: AudD needs about -3 % now
+    calls = len(h.wav_speeds)
+    await h.play(1, 40)
+    # the check at the estimate, then the sweep up to the first hit, then both edges
+    assert h.wav_speeds[calls:] == [-1.5, -2.0, -1.0, -2.5, -0.5, -3.0, -3.25, -3.5, -2.75, -2.5]
+    cal = h.engine.calibration
+    assert cal.state == CALIBRATED
+    assert cal.estimate == pytest.approx(-3.0)
+    assert not cal.check_due
+
+
+async def test_a_check_that_finds_nothing_keeps_the_speed(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AudD may not know this part of the known track: no verdict, the estimate stays."""
+    h = make_harness(
+        audd_window=(-1.75, -1.25),
+        speed_calibration=SpeedCalibration(estimate=-1.5, state=CALIBRATED),
+        durations={1: 300},  # a stored length: no one-off length request competes with the check
+    )
+    await _learn_then_doubt(h, monkeypatch)
+    h.audd_known = set()
+    await h.play(1, 40)
+    cal = h.engine.calibration
+    assert cal.estimate == -1.5
+    assert cal.state == CALIBRATED
+    assert cal.check_due  # checked again on the next known track
+    assert cal.dry_sweeps == 1
+
+
+async def test_another_song_in_a_check_sweep_does_not_count(
+    make_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checking a known track, only that song may set the speed (AudD's rare wrong songs)."""
+    h = make_harness(
+        audd_window=(-1.75, -1.25),
+        speed_calibration=SpeedCalibration(estimate=-1.5, state=CALIBRATED),
+        durations={1: 300},  # a stored length: no one-off length request competes with the check
+    )
+    await _learn_then_doubt(h, monkeypatch)
+    h.audd_window = (-3.25, -2.75)
+    # the check at -1.5 misses, then the sweep's first speed names another song
+    h.audd_script = [None, {"artist": "Someone", "title": "Else"}]
+    await h.play(1, 40)
+    assert h.engine.calibration.estimate == pytest.approx(-3.0)

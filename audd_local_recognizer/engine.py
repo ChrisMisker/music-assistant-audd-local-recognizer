@@ -892,7 +892,8 @@ class Passage:
     audd_last_miss: str | None = None  # reason of the latest AudD no-match of this passage
     speed_swept: bool = False  # a speed-calibration sweep ran on this passage
     calibration_requests: int = 0  # AudD requests of that sweep (not counted as attempts)
-    tentative_checked: bool = False  # counted once as a track missed at a tentative estimate
+    tentative_checked: bool = False  # counted once as a track missed at the estimate
+    speed_checked: bool = False  # the learned speed was checked on this (known) track
 
     @property
     def short_id(self) -> str:
@@ -1863,13 +1864,19 @@ class RecognitionEngine:
         )
 
     async def _speed_sweep(
-        self, passage: Passage, pcm: bytes, window_end: float
+        self,
+        passage: Passage,
+        pcm: bytes,
+        window_end: float,
+        *,
+        expect: set[str] | None = None,
     ) -> dict[str, Any] | None:
         """
         Send the sample that just missed at other speeds; on a hit, measure AudD's window.
 
         Returns AudD's result (the passage is identified by it) or None. Stops without a verdict
-        when the passage ends or AudD fails (the next unknown track sweeps again).
+        when the passage ends or AudD fails (the next unknown track sweeps again). With expect
+        (checking a known track) only those song keys count as a hit.
         """
         cal = self.calibration
         assert cal is not None
@@ -1890,7 +1897,7 @@ class RecognitionEngine:
             outcome = await self._sweep_request(passage, pcm, window_end, speed)
             if outcome is False:
                 return None  # passage ended or AudD failed: no verdict
-            if isinstance(outcome, dict):
+            if isinstance(outcome, dict) and (expect is None or track_key(outcome) in expect):
                 found = (speed, outcome)
                 break
         if found is None:
@@ -1906,14 +1913,18 @@ class RecognitionEngine:
             return None
         speed, hit = found
         low, high = await self._measure_window(passage, pcm, window_end, speed, track_key(hit))
+        was = cal.estimate
         cal.record_window(low, high)
+        cal.check_due = False
+        cal.suspect_tracks = 0
         self.logger.info(
-            "Speed calibration: AudD named %s from %+.2f%% to %+.2f%%: estimate %+.2f%% (%s) "
-            "(passage %s)",
+            "Speed calibration: AudD named %s from %+.2f%% to %+.2f%%: estimate %+.2f%% (was "
+            "%+.2f%%; %s) (passage %s)",
             describe(hit),
             low,
             high,
             cal.estimate,
+            was,
             "confirmed by its neighbours"
             if cal.calibrated
             else "one speed only: tentative until the next identification",
@@ -1990,24 +2001,94 @@ class RecognitionEngine:
         await self._store_calibration()
 
     async def _note_tentative_miss(self, passage: Passage) -> None:
-        """Drop a tentative estimate whose next tracks keep missing (sweep again)."""
+        """Count an unknown track AudD keeps missing at the estimate (see record_missed_track)."""
         cal = self.calibration
         if (
             cal is None
-            or cal.state != calibration_rules.TENTATIVE
+            or passage.identified
             or passage.tentative_checked
             or passage.audd_attempts < calibration_rules.TENTATIVE_MISSED_ATTEMPTS
         ):
             return
         passage.tentative_checked = True
-        if cal.record_missed_track():
+        change = cal.record_missed_track()
+        if change == "dropped":
             self.logger.info(
                 "Speed calibration: the tentative estimate found nothing on %d tracks; "
                 "calibrating again (passage %s)",
                 calibration_rules.TENTATIVE_MISSED_TRACKS,
                 passage.short_id,
             )
+        elif change == "suspect":
+            self.logger.info(
+                "Speed calibration: AudD identified none of the last %d tracks at %+.2f%%: an "
+                "unknown record, or the speed changed; checking on the next track recognized "
+                "locally (passage %s)",
+                calibration_rules.SUSPECT_TRACKS,
+                cal.estimate,
+                passage.short_id,
+            )
         await self._store_calibration()
+
+    def _speed_check_due(self, passage: Passage, window_end: float) -> bool:
+        """Return whether to check the learned speed on this locally recognized track now."""
+        cal = self.calibration
+        return (
+            cal is not None
+            and cal.calibrated
+            and cal.check_due
+            and passage.identified_locally
+            and not passage.speed_checked
+            and passage.metadata is not None
+            and window_end >= AUDD_FIRST_ATTEMPT_SECONDS  # past most intros
+            and passage.seconds >= passage.identified_at + SAMPLE_SECONDS
+            and self._is_current(passage)
+            and self._audd_wait_reason(passage) is None
+        )
+
+    async def _check_speed(self, passage: Passage, pcm: bytes, window_end: float) -> None:
+        """Send a track AudD knows once at the estimate; on a miss, sweep for that song."""
+        cal = self.calibration
+        assert cal is not None
+        assert passage.metadata is not None
+        passage.speed_checked = True
+        known = {track_key(passage.metadata), *passage.metadata.get(ALIASES, [])}
+        self.logger.info(
+            "Speed calibration: checking %+.2f%% on %s, a track AudD knows (passage %s)",
+            cal.estimate,
+            describe(passage.metadata),
+            passage.short_id,
+        )
+        hit = await self._try_audd(passage, pcm, window_end, speed=cal.estimate)
+        if hit is not None:
+            if track_key(hit) in known:
+                cal.record_hit(cal.estimate)
+                self.logger.info(
+                    "Speed calibration: AudD still names it at %+.2f%%: the speed is fine, the "
+                    "tracks AudD missed were unknown to it (passage %s)",
+                    cal.estimate,
+                    passage.short_id,
+                )
+            else:
+                self.logger.info(
+                    "Speed calibration: AudD named %s instead: no verdict, checking on the next "
+                    "known track (passage %s)",
+                    describe(hit),
+                    passage.short_id,
+                )
+            await self._store_calibration()
+            return
+        if passage.audd_last_miss != "no result" or not cal.check_sweep_allowed(self._clock()):
+            return  # no verdict now: the check stays due for the next known track
+        found = await self._speed_sweep(passage, pcm, window_end, expect=known)
+        if found is None and self._is_current(passage):
+            self.logger.info(
+                "Speed calibration: %s not found at any speed (AudD may not know this part of "
+                "it): keeping %+.2f%% (passage %s)",
+                describe(passage.metadata),
+                cal.estimate,
+                passage.short_id,
+            )
 
     async def _store_calibration(self) -> None:
         if self.calibration is None or self._save_calibration is None:
@@ -2344,6 +2425,8 @@ class RecognitionEngine:
                     await self._decide_position(passage, hashes, window_end)
             if self._duration_check_due(passage, window_end):
                 await self._check_duration(passage, pcm, window_end)
+            elif self._speed_check_due(passage, window_end):
+                await self._check_speed(passage, pcm, window_end)
             elif self._title_check_due(passage):
                 await self._check_title(passage, pcm, window_end)
             elif self._end_check_due(passage, window_end):

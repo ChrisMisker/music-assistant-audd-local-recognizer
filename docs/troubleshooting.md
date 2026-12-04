@@ -27,6 +27,8 @@ The provider logs what it does and why at INFO level, in the Music Assistant log
 | `Speed calibration: AudD missed at …; trying the same sample at up to N other speeds` | The source is not calibrated yet: the same sample goes to AudD at other speeds (once). |
 | `Speed calibration: AudD named … from -2.00% to -1.00%: estimate -1.50%` | The speed AudD needs for this turntable was found; it is stored and used from now on. |
 | `Speed calibration: AudD hit at …: estimate … -> …` | Every identification by AudD refines the learned speed a little. |
+| `Speed calibration: AudD identified none of the last 3 tracks …` | An obscure record or a changed speed: the next track recognized locally will tell. |
+| `Speed calibration: checking … on …, a track AudD knows` / `… the speed is fine` | The check: AudD still names a known track at the learned speed. |
 | `Speed calibration: no song at any speed` | Probably a record AudD doesn't know; after two such tries calibration waits a day. |
 | `No AudD API token configured` | Only local recognition is possible. |
 
