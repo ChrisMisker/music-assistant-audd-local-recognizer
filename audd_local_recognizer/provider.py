@@ -98,6 +98,7 @@ CONF_AUTO_SPEED = "auto_speed_calibration"
 CONF_LEARNED_SPEED = "learned_speed"
 CONF_LEARNED_SPEED_NONE = "learned_speed_none"
 CONF_ACTION_RECHECK_SPEED = "recheck_speed"
+CONF_ACTION_FORGET_SPEED = "forget_speed"
 CONF_AUDD_THOROUGH = "audd_thorough"
 CONF_AUTO_SILENCE = "auto_silence_detection"
 CONF_LEARNED_FLOOR = "learned_noise_floor"
@@ -354,8 +355,25 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                     "For a new turntable, cartridge or speed adjustment: the next track that is "
                     "recognized locally is sent to AudD once at the learned speed; if AudD no "
                     "longer names it, the speed is searched again on that track (usually about "
-                    "10 requests). The learned speed is kept until a better one is found. This "
-                    "also happens by itself after 3 tracks in a row AudD did not identify."
+                    "10 requests) and the learned speed moves part of the way towards it, as with "
+                    "an identification, so one odd sample cannot throw it away. This also happens "
+                    "by itself after 3 tracks in a row AudD did not identify."
+                ),
+                depends_on=CONF_AUTO_SPEED,
+                depends_on_value=True,
+            ),
+            ConfigEntry(
+                key=CONF_ACTION_FORGET_SPEED,
+                type=ConfigEntryType.ACTION,
+                action=CONF_ACTION_FORGET_SPEED,
+                required=False,
+                advanced=True,
+                label="Forget the learned speed",
+                description=(
+                    "Starts the speed calibration from scratch for every source, at 0 %: the next "
+                    "track AudD misses is tried at other speeds again (usually about 10, at most "
+                    "about 25 requests per source). Prefer 'Check the learned speed again', which "
+                    "keeps a speed that still works."
                 ),
                 depends_on=CONF_AUTO_SPEED,
                 depends_on_value=True,
@@ -641,6 +659,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         self, action: str
     ) -> tuple[ConfigEntry, ...] | ConfigActionResult | None:
         """Handle the settings buttons."""
+        if action == CONF_ACTION_FORGET_SPEED:
+            return await self._forget_speeds()
         if action != CONF_ACTION_RECHECK_SPEED:
             return await super().handle_config_action(action)
         path = self._storage_dir() / CALIBRATION_FILENAME
@@ -665,6 +685,31 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             )
         return ConfigActionResult(
             message="The learned speed is checked on the next track that is recognized locally."
+        )
+
+    async def _forget_speeds(self) -> ConfigActionResult:
+        """Reset every source's calibration to uncalibrated (the settings button)."""
+        path = self._storage_dir() / CALIBRATION_FILENAME
+        live = {
+            key: engine.calibration
+            for key, engine in self._calibration_engines()
+            if engine.calibration is not None
+        }
+        stored = await asyncio.to_thread(load_calibrations, path)
+        forgotten = 0
+        for key, calibration in {**stored, **live}.items():
+            if calibration.forget():
+                forgotten += 1
+            await self._store_calibration(key, calibration)
+        self.logger.info(
+            "Speed calibration: learned speed forgotten from the settings for %d source(s)",
+            forgotten,
+        )
+        if not forgotten:
+            return ConfigActionResult(message="No source had a learned speed.")
+        return ConfigActionResult(
+            message="The learned speed is forgotten: it is found again the next time AudD "
+            "misses a track."
         )
 
     def _calibration_engines(self) -> list[tuple[str, RecognitionEngine]]:

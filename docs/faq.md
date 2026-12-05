@@ -30,6 +30,9 @@ that search finds, as with an identification (from 0.12). An obscure record or o
 (a quiet intro, for example) therefore never throws the learned speed away; a real speed change
 gets there within a few tracks, because every AudD hit moves it further.
 
+To start the calibration completely from scratch instead, press *Forget the learned speed* (advanced,
+from 0.13): the next track AudD misses costs a new search at other speeds (usually about 10 requests).
+
 If AudD still misses most tracks after calibrating, or you want to skip the calibration
 requests:
 

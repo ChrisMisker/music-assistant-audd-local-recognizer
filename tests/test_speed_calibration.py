@@ -231,6 +231,16 @@ def test_the_settings_button_asks_for_a_check_of_a_calibrated_speed_only() -> No
     assert not SpeedCalibration().request_check()
 
 
+def test_the_forget_button_starts_from_scratch_in_place() -> None:
+    cal = SpeedCalibration(estimate=-2.29, state=CALIBRATED, sweeps=1, hits=12, history=[-2.0])
+    cal.check_due = True
+    held = cal  # a running engine holds the same object
+    assert cal.forget()
+    assert held == SpeedCalibration()
+    assert held.sweep_allowed(0.0)
+    assert not SpeedCalibration().forget()
+
+
 async def _learn_then_doubt(h: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Learn song 1 via AudD, then play 3 songs AudD doesn't know: the speed becomes suspect."""
     monkeypatch.setattr(sc, "TENTATIVE_MISSED_ATTEMPTS", 1)  # a track counts after one miss

@@ -148,7 +148,7 @@ Updates of the provider come through the Marketplace as well.
   speed AudD needs for your turntable. This happens once per source. When AudD then misses 3
   tracks in a row, the next track that is recognized locally is sent once more to check the
   speed, and only if AudD no longer names it is the speed searched again on that track (at most
-  twice a day). Also on request: *Check the learned speed again* in the settings. The learned speed is
+  twice a day). Also on request: *Check the learned speed again* in the settings, or *Forget the learned speed* (from 0.13) to start from scratch. The learned speed is
   stored on your server, in `speed_calibration.json` in the provider's data folder.
 - **Silence detection** (from 0.12): the noise level measured in the gaps between tracks (a few
   numbers per source, no audio) is stored in `noise_floor.json` in the provider's data folder.

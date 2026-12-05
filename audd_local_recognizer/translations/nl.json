@@ -72,6 +72,10 @@
       "label": "Geleerde snelheid opnieuw controleren",
       "description": "Voor een nieuwe platenspeler, element of bijgestelde snelheid: het volgende nummer dat lokaal wordt herkend, gaat één keer naar AudD op de geleerde snelheid; herkent AudD het niet meer, dan wordt de snelheid op dat nummer opnieuw gezocht (meestal ongeveer 10 verzoeken) en schuift de geleerde snelheid een deel van de weg die kant op, net als bij een herkenning, zodat één afwijkend fragment hem niet weggooit. Dit gebeurt ook vanzelf na 3 nummers op rij die AudD niet herkende."
     },
+    "forget_speed": {
+      "label": "Geleerde snelheid vergeten",
+      "description": "Begint de snelheidskalibratie voor elke bron opnieuw, bij 0 %: het volgende nummer dat AudD niet herkent, wordt weer op andere snelheden geprobeerd (meestal ongeveer 10, hooguit ongeveer 25 verzoeken per bron). Liever 'Geleerde snelheid opnieuw controleren': die houdt een snelheid die nog werkt."
+    },
     "fast_start": {
       "label": "Snellere herkenning aan het begin van bekende nummers",
       "description": "Bewaart meer fingerprints van de eerste 30 seconden van elk nummer, zodat een plaat die je opnieuw vanaf het begin speelt vaak binnen 4-8 seconden wordt herkend, zonder AudD. Gebruikt ongeveer 25 % meer schijfruimte; zet uit bij een heel grote collectie. Geldt voor nummers die vanaf nu (opnieuw) worden geleerd."
