@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (unreleased)
+## 0.12.0 (2026-12-05)
 
 Works out of the box on more turntables, and playback stays smooth while it recognizes. The
 provider is now marked **beta** instead of experimental.

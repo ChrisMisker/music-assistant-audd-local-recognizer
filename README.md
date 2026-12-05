@@ -38,7 +38,7 @@ recognized **locally**, without any external service.
 
 ## What's new
 
-**0.12.0** (unreleased)
+**0.12.0** (2026-12-05)
 - **Automatic speed calibration:** AudD finds your music without setting a speed correction. The
   first time AudD misses a track, the same sample is tried at other speeds (a one-off of up to
   usually about 10, at most about 25 requests per source); later identifications refine the speed.
