@@ -8,7 +8,7 @@ set for that turntable; the rows for known tracks updated for 0.11, November-Dec
 |---|---|---|
 | **A track you have never played** (identified by AudD) | usually **27–33 seconds**; on some records 1–2.5 minutes | usually 1; on some records 2–5 |
 | **A track you have played before** (recognized locally) | often **4–8 seconds**, usually within **20 seconds** (e.g. 9 of 9 tracks of one side after 4–8 s; a live side 4 of 4 after 8–12 s) | 0 |
-| **The needle dropped in the middle of a known track** | 13–25 seconds; the position in the song up to about 10 seconds later | 0 (once 1, when the position stays uncertain) |
+| **The needle dropped in the middle of a known track** | 13–25 seconds; the position in the song up to about 10 seconds later | 0 (once 1, when the position stays uncertain; up to 5 when AudD misses it) |
 | **A track AudD doesn't identify** | not shown; the provider keeps trying sparingly | up to 20 per track |
 
 **Honest notes:** AudD knows some recordings only in parts (in one test only 2 of 11 stretches of

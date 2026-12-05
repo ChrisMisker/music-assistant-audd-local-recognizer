@@ -2,6 +2,23 @@
 
 ## 0.13.0 (unreleased)
 
+### Improved
+
+- **Live records and needle drops: the position in the song is found more often.** When the
+  provider recognizes a track but doesn't know where in the song you are, it asks AudD once. AudD
+  often misses live recordings, so it now tries up to 5 times while the track plays (was 2): in
+  our recordings, AudD's 3rd to 5th tries still succeeded in about a third of the cases. Only for
+  such tracks, once per track until AudD answers.
+- **A position the provider doubted is kept when the track ends where it said.** After a gap, a
+  weak local match that puts you far into a song is not trusted at first (the song is assumed to
+  start with the music). When the track then ends exactly where that position predicted, it was
+  right: it is now remembered, so the next play of the track knows its position too.
+- **Measured track lengths are compared fairly again.** Since 0.12 the silence threshold is
+  learned, and a fade-out reaches a higher threshold a few seconds earlier, so lengths measured
+  before and after 0.12 did not agree and were not adopted. Each measured length now remembers
+  the threshold it was measured at, and only lengths measured at about the same threshold are
+  compared. The first new measurement of a track therefore never pairs with an old one.
+
 ### New
 
 - **Forget the learned speed** (advanced setting, a button): starts the automatic speed

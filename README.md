@@ -138,11 +138,14 @@ Updates of the provider come through the Marketplace as well.
   requests (at most 20, see [How many requests to expect](docs/audd.md)),
   so several samples of the same track can be sent, also once or a few times shortly after AudD
   identified it, to check the title or the end of a needle-dropped track. Nothing else is sent.
-- **Known tracks are recognized locally**, without AudD. Two exceptions, each **one** AudD request
-  (one ~12-second sample), only once per track: a known track whose length is not stored yet (for
-  example one learned before version 0.9), and from 0.11 a known track whose position in the song
-  is not known (for example an old play of a live record, or after you dropped the needle in the
-  middle of it), so the provider knows where it ends. After that, no audio of it is sent anywhere.
+- **Known tracks are recognized locally**, without AudD. Two exceptions, only once per track: a
+  known track whose length is not stored yet (for example one learned before version 0.9) gets
+  **one** AudD request (one ~12-second sample), and from 0.11 a known track whose position in the
+  song is not known (for example an old play of a live record, or after you dropped the needle in
+  the middle of it) gets one too, so the provider knows where it ends. From 0.13, when AudD misses
+  that position sample (common on live records), it is tried up to 5 times while the track plays
+  (was 2), and again on a later play until AudD has answered once. After that, no audio of it is
+  sent anywhere.
 - **Speed calibration** (from 0.12, on by default): the first time AudD misses a track, that one
   ~12-second sample is sent again at other speeds (usually about 10 times, at most about 25), to find the
   speed AudD needs for your turntable. This happens once per source. When AudD then misses 3

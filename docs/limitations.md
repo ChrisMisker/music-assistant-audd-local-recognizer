@@ -17,7 +17,8 @@ used, so the false track change does not come back at every play. Limits: until 
   record, after a needle drop or when you start in the middle of a track, the next title can then
   come up to a few minutes late. It gets better every time you play the record: the provider
   measures the real lengths on your record and, from 0.11, asks AudD once where a track is when it
-  doesn't know. The real solution comes with version 2, which will use your record's own track
+  doesn't know (from 0.13 up to 5 tries when AudD misses; and a position the provider doubted is
+  kept when the track ends exactly where that position said). The real solution comes with version 2, which will use your record's own track
   list (Discogs) and so know the lengths on your pressing.
 - **One long track** (for example a 20-minute classical piece) works: it is recognized once and
   learned to its end when its start and length are known (up to 30 minutes); otherwise learning
