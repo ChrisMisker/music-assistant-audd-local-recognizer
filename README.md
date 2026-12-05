@@ -44,6 +44,7 @@ recognized **locally**, without any external service.
 - **Automatic silence detection:** the provider learns the noise level between tracks of each
   source, so track changes are found on any turntable, preamp or input level.
 - **The title goes sooner when a side has ended:** after 12 seconds of silence (was 30).
+- **Fewer requests to Deezer:** stored covers are no longer checked again at every start.
 - **Lighter:** the fingerprint code is now part of the provider instead of a package that also
   loaded plotting and image libraries: about 27 MB less memory in Music Assistant and shorter
   pauses for Python's memory clean-up. The fingerprints are exactly the same; nothing is learned
@@ -150,7 +151,7 @@ Updates of the provider come through the Marketplace as well.
   server, in `audd_local_recognizer/fingerprints.sqlite3` in its data folder. They are never
   uploaded or shared.
 - **Covers from Deezer** are checked with one small request without audio (a HEAD request to
-  the cover link AudD returned) when a track is identified, and each stored Deezer cover once at every start, because
+  the cover link AudD returned) when AudD identifies a track and its cover comes from Deezer, because
   Deezer sometimes answers with an empty "no cover" image; such a cover is then left out.
   Other cover services are never contacted by the provider. (Your player loads the cover image
   itself, as for any artwork in Music Assistant.)

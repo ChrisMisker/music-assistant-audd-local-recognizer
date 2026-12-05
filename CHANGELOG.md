@@ -44,6 +44,12 @@ Works out of the box on more turntables.
   (about 50 ms shorter each time on a Home Assistant Blue). The fingerprints are exactly the
   same (checked on 144 windows of 12 real recordings, every hash): nothing is learned again.
   The requirement is now SciPy, which was already installed with the old package.
+- **Fewer requests to Deezer.** When AudD's cover comes from Deezer, the provider checks with one
+  small request (no audio) whether it is Deezer's empty "no cover" image. It also checked every
+  stored Deezer cover again at every start of Music Assistant (82 requests on our test system),
+  to clean up covers stored before that check existed (0.7). Those are long cleaned up, so the
+  check at start-up is gone; Deezer is only contacted right after an AudD result with a Deezer
+  cover.
 - **The title goes sooner when the record has ended:** after 12 seconds of silence instead of
   30, Music Assistant shows your source again. Most pauses between tracks are 4 to 7 seconds and
   keep the title; in the test recordings about 1 in 16 track changes had a longer pause, where
