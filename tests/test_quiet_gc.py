@@ -27,3 +27,37 @@ def test_tracked_objects_counts_the_process_heap() -> None:
     gc.collect()
     assert tracked_objects() >= before + 5000
     assert keep
+
+
+def test_the_heap_stays_frozen_while_a_session_runs() -> None:
+    collector = QuietCollector(min_interval=0.0)
+    try:
+        collector.hold()  # a session started: Python's own collections skip what exists now
+        assert gc.get_freeze_count() > 0
+        collector.running = True
+        collector.collect()  # the quiet collection walks everything, thawed
+        assert gc.get_freeze_count() == 0
+        collector.collected()  # and freezes again afterwards
+        assert gc.get_freeze_count() > 0
+        assert not collector.running
+        collector.release()  # the last session ended: the normal collector again
+        assert gc.get_freeze_count() == 0
+    finally:
+        gc.unfreeze()
+
+
+def test_hold_and_release_wait_for_a_collection_in_flight() -> None:
+    collector = QuietCollector(min_interval=0.0)
+    try:
+        collector.running = True  # a quiet collection runs in a worker thread
+        collector.hold()
+        assert gc.get_freeze_count() == 0  # not frozen under it
+        collector.collected()
+        assert gc.get_freeze_count() > 0  # frozen once it is done
+        collector.running = True
+        collector.collect()
+        collector.release()  # thawing under it is left to it
+        collector.collected()
+        assert gc.get_freeze_count() == 0
+    finally:
+        gc.unfreeze()
