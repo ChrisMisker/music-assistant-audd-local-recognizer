@@ -125,6 +125,8 @@ OBSERVED_DURATIONS = "observed_durations"
 DURATION_SOURCE = "duration_source"
 # AudD was asked once where this track is (see engine POSITION_CHECK_*): never ask again
 POSITION_CHECKED = "position_checked"
+# AudD named this track on a length request but knows no length for it: never ask again
+LENGTH_CHECKED = "length_checked"
 
 
 def _normalize(text: str) -> str:
@@ -623,9 +625,15 @@ class FingerprintDatabase:
 
     def mark_position_checked(self, track_id: int) -> None:
         """Remember that AudD was asked once for this track's position (whatever it answered)."""
+        self._mark(track_id, POSITION_CHECKED)
 
+    def mark_length_checked(self, track_id: int) -> None:
+        """Remember that AudD named this track on a length request but reported no length."""
+        self._mark(track_id, LENGTH_CHECKED)
+
+    def _mark(self, track_id: int, field_name: str) -> None:
         def change(metadata: dict[str, Any]) -> None:
-            metadata[POSITION_CHECKED] = True
+            metadata[field_name] = True
 
         self._update_metadata(track_id, change)
 

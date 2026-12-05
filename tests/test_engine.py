@@ -1043,6 +1043,30 @@ async def test_the_length_check_ignores_another_name(
     assert [m["title"] for m in h.published] == ["Song 1", "Song 1"]
 
 
+async def test_a_track_audd_knows_no_length_for_is_asked_only_once(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AudD names the track but has no length: later plays do not ask again."""
+    caplog.set_level(logging.INFO)
+    h = make_harness()  # AudD never reports a length for song 1
+    await h.play(1, 60)
+    await h.quiet(GAP)
+    calls = len(h.audd_calls)
+    await h.play(1, 60)
+    assert len(h.audd_calls) == calls + 1  # the one length request
+    assert messages(caplog, "AudD reports no length for Artist 1 - Song 1; not asked again")
+    assert (h.db.track_metadata(1) or {}).get("length_checked") is True
+    for _ in range(2):  # the one position request (its own rule, once per track), then nothing
+        await h.quiet(GAP)
+        await h.play(1, 60)
+    assert len(messages(caplog, "Asking AudD for the length")) == 1
+    assert len(messages(caplog, "Asking AudD for the position")) == 1
+    await h.quiet(GAP)
+    calls = len(h.audd_calls)
+    await h.play(1, 60)
+    assert len(h.audd_calls) == calls  # recognized locally, no AudD at all
+
+
 async def test_a_missed_length_request_is_retried_after_30s(make_harness: Any) -> None:
     """A length request that AudD misses is tried again 30 s later."""
     h = make_harness()

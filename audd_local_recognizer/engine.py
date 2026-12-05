@@ -35,7 +35,14 @@ from typing import TYPE_CHECKING, Any, cast
 
 from . import speed_calibration as calibration_rules
 from .audd_client import AudDError, AudDNoMatch, parse_timecode
-from .database import ALIASES, DURATION_SOURCE, POSITION_CHECKED, SONG_STARTS, track_key
+from .database import (
+    ALIASES,
+    DURATION_SOURCE,
+    LENGTH_CHECKED,
+    POSITION_CHECKED,
+    SONG_STARTS,
+    track_key,
+)
 from .fingerprints import (
     DENSITY_DIVISOR,
     PANAKO_FRAME_SECONDS,
@@ -127,7 +134,9 @@ WITHDRAW_AFTER_SILENCE_SECONDS = 12.0
 # A track recognized locally without a stored length gets one extra AudD request (from
 # AUDD_FIRST_ATTEMPT_SECONDS into the passage, at most this many per passage) just to learn its
 # length and the song position (user's choice, 2026-11-19: the extra requests are fine). Only a
-# hit with the same track key (or alias) is used; another name is ignored (local wins).
+# hit with the same track key (or alias) is used; another name is ignored (local wins). Once AudD
+# names the track but reports no length, it is never asked again (LENGTH_CHECKED; until 0.12 it
+# was asked at every play: 2 of 296 tracks on 2026-12-05, for which AudD has no length).
 MAX_DURATION_CHECKS_PER_PASSAGE = 2
 # Exact song start for locally recognized plays (0.11, 2026-11-28): a local hit only knows where
 # the song started when an earlier play of it has a stored start. On a live record without them,
@@ -2255,7 +2264,12 @@ class RecognitionEngine:
         passage.confirmer.reset()
         passage.next_learn_at = passage.seconds + LEARN_INTERVAL_SECONDS
         passage.identified_at = passage.seconds
-        if via == "local" and not _positive(duration) and self._audd is not None:
+        if (
+            via == "local"
+            and not _positive(duration)
+            and self._audd is not None
+            and not metadata.get(LENGTH_CHECKED)  # AudD knows no length for it: once per track
+        ):
             passage.duration_checks_left = MAX_DURATION_CHECKS_PER_PASSAGE
         self._set_track_timing(passage, song_start_at, duration)
         passage.song_start_exact = song_start_exact and song_start_at is not None
@@ -2844,10 +2858,14 @@ class RecognitionEngine:
                 passage.short_id,
             )
             return
-        if for_length and not _positive(duration):
-            self.logger.info("AudD reports no length for %s", describe(passage.metadata))
-            return
         track_id = passage.track_id
+        if for_length and not _positive(duration):
+            self.logger.info(
+                "AudD reports no length for %s; not asked again", describe(passage.metadata)
+            )
+            if track_id is not None:
+                await self._run_blocking(self._db.mark_length_checked, track_id)
+            return
         if track_id is None:
             return
         if for_length:
