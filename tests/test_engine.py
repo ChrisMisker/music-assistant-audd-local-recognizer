@@ -27,6 +27,7 @@ from tests.conftest import PLAYING, metadata_for, music, silence
 GAP = 3  # seconds of silence between tracks (min gap is 2 s)
 LIFT = 6  # seconds without music when the needle is lifted and put down again
 QUIET_MOMENT = 2  # a quiet moment inside a song: the gap is confirmed and the music is back
+SIDE_END = 24  # a silence long enough to settle a measured length as an end (no song follows)
 
 
 def current_passage_id(h: Any) -> str:
@@ -1123,7 +1124,7 @@ async def test_a_real_gap_gives_an_observed_length_but_a_dropout_does_not(
     await h.play(1, 28, start=32)
     assert messages(caplog, "Stream dropout: 2.0s of digital silence ignored")
     assert messages(caplog, "Track boundary") == []
-    await h.quiet(LIFT)  # quiet hiss: a real gap after 60 s of song
+    await h.quiet(SIDE_END)  # quiet hiss: a real gap after 60 s of song, nothing follows
     assert messages(caplog, "Track 1: observed length 60s noted")
 
 
@@ -1134,7 +1135,7 @@ async def test_a_lifted_needle_is_only_noted(
     caplog.set_level(logging.INFO)
     h = make_harness(durations={1: 300})
     await h.play(1, 60)
-    await h.quiet(LIFT)  # the needle is lifted 240 s before the end
+    await h.quiet(SIDE_END)  # the needle is lifted 240 s before the end (and the record changed)
     assert messages(caplog, "Track 1: observed length 60s noted")
     assert (h.db.track_metadata(1) or {})["duration_seconds"] == 300
 
@@ -1512,7 +1513,9 @@ async def test_a_quiet_moment_inside_a_song_is_not_its_length(
     await h.play(1, 30)
     await h.quiet(QUIET_MOMENT)  # the music resumes right after the gap is confirmed
     await h.play(1, 60, start=30 + QUIET_MOMENT)
-    assert messages(caplog, "was a quiet moment inside Artist 1 - Song 1: no length observed")
+    assert messages(
+        caplog, "was not the end of Artist 1 - Song 1 (the same song came back after 30s of it)"
+    )
     assert messages(caplog, "Track 1: observed length") == []
 
 
@@ -1535,7 +1538,7 @@ async def test_a_measured_length_is_not_scaled_by_the_speed_correction(
     h = make_harness(durations={1: 80, 2: 600}, audd_speed_percent=-2.0)
     for _ in range(2):
         await h.play(1, 60)
-        await h.quiet(LIFT, level=3)
+        await h.quiet(SIDE_END, level=3)
     assert messages(caplog, "Track 1: observed length 60s adopted")
     metadata = h.db.track_metadata(1) or {}
     assert metadata["duration_seconds"] == pytest.approx(60, abs=1)  # as measured, not 61.2
@@ -1639,7 +1642,7 @@ async def test_the_tail_after_a_soft_boundary_gives_the_records_length(
     h = make_harness(durations={1: 30})  # AudD's edit is 30 s; this record plays 45 s
     for _ in range(2):
         await h.play(1, 45)  # soft boundary at 35 s, the last 10 s an unidentified passage
-        await h.quiet(LIFT)
+        await h.quiet(SIDE_END)
     assert len(messages(caplog, "was the last 10s of track 1 after the soft boundary")) == 2
     assert messages(caplog, "Track 1: observed length 45s adopted")
     caplog.clear()
@@ -1913,3 +1916,56 @@ async def test_an_untrusted_position_answer_is_not_asked_again(make_harness: Any
     await third.quiet(GAP)
     await third.play(1, 120)
     assert third.audd_calls == []  # asked once per track
+
+
+async def test_a_longer_quiet_moment_inside_a_song_is_not_its_length(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression (Foreigner Suite, 2026-12-05): the music came back ~2 s after the gap closed."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 300})
+    await h.play(1, 30)
+    await h.quiet(QUIET_MOMENT + 3)  # a longer quiet moment
+    await h.play(1, 60, start=30 + QUIET_MOMENT + 3)
+    assert messages(caplog, "was not the end of Artist 1 - Song 1")
+    assert messages(caplog, "Track 1: observed length") == []
+
+
+async def test_a_needle_put_back_earlier_in_the_same_song_is_not_its_length(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The user's case (2026-12-05): two minutes, lift the needle, put it back near the start."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 300})
+    await h.play(1, 120)
+    await h.quiet(LIFT)
+    await h.play(1, 60, start=5)  # the same song again, from 0:05
+    assert messages(
+        caplog, "was not the end of Artist 1 - Song 1 (the same song came back after 120s"
+    )
+    assert messages(caplog, "Track 1: observed length") == []
+
+
+async def test_a_full_play_replayed_at_once_still_gives_its_length(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A song played to its end and started again right away: that end was real."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 60})
+    await h.play(1, 60)
+    await h.quiet(LIFT)
+    await h.play(1, 30)
+    assert messages(caplog, "Track 1: observed length 60s noted")
+
+
+async def test_a_long_silence_settles_the_length(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """No music after the gap (a side ends): the length counts after the silence limit."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 300})
+    await h.play(1, 60)
+    await h.quiet(LIFT)
+    assert messages(caplog, "Track 1: observed length") == []  # not yet: the song may come back
+    await h.quiet(SIDE_END - LIFT)
+    assert messages(caplog, "Track 1: observed length 60s noted")

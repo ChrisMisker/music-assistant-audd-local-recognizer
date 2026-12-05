@@ -332,6 +332,16 @@ CONTINUATION_TOLERANCE_SECONDS = 5
 # close), a lifted needle later (the needle drops of 2026-11-20: ~3 s): only the former continues.
 CONTINUATION_MAX_RESUME_SECONDS = 1.5
 CONTINUATION_CONFIRM_VOTES = 3
+# A length measured at a gap counts only once it is clear the gap was the song's end (2026-12-05):
+# the same song right after it means a quiet moment inside the song (Foreigner Suite at 9:38 resumed
+# after ~2 s, longer than CONTINUATION_MAX_RESUME_SECONDS, and noted 574 s for a 1074 s suite) or a
+# needle lifted and put back (earlier or later in the song), whatever the silence lasted. Only when
+# that play reached its expected end (within END_REACHED_SECONDS; a fade-out ends sooner with a
+# higher silence threshold) was it a full play that is now played again. A silence longer than
+# PENDING_LENGTH_MAX_SILENCE_SECONDS (a side or record change), the next passage ending
+# unidentified, or another song settles it as an end.
+PENDING_LENGTH_MAX_SILENCE_SECONDS = 20.0
+END_REACHED_SECONDS = 30.0
 CONTINUATION_PATIENCE_LOOKUPS = 5
 POSITION_LEAD_FACTOR = 2
 POSITION_RIVAL_SECONDS = 5
@@ -1126,9 +1136,9 @@ class RecognitionEngine:
         if self.passage is None:
             if (
                 self.pending_length is not None
-                and self.stream_seconds - self.last_close_at > CONTINUATION_MAX_RESUME_SECONDS
+                and self.stream_seconds - self.last_close_at > PENDING_LENGTH_MAX_SILENCE_SECONDS
             ):
-                self._commit_pending_length()  # too long a silence for a quiet moment
+                self._commit_pending_length()  # a long silence: the song had ended
             if (
                 self.shown_passage_id is not None
                 and self.gap.in_gap
@@ -2268,15 +2278,19 @@ class RecognitionEngine:
             else "",
         )
         if self.pending_length is not None:
+            pending_track, pending_seconds = self.pending_length
+            expected = _track_length(metadata)
             if (
-                self.pending_length[0] == track_id
+                pending_track == track_id
                 and passage.after_gap
-                and passage.opened_at - self.last_close_at <= CONTINUATION_MAX_RESUME_SECONDS
+                and not (_positive(expected) and pending_seconds >= expected - END_REACHED_SECONDS)
             ):
                 self.logger.info(
-                    "The gap before passage %s was a quiet moment inside %s: no length observed",
+                    "The gap before passage %s was not the end of %s (the same song came back "
+                    "after %.0fs of it): no length observed",
                     passage.short_id,
                     describe(metadata),
+                    pending_seconds,
                 )
                 self.pending_length = None
             else:
