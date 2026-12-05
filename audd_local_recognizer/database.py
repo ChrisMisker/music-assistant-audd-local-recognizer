@@ -16,7 +16,7 @@ import unicodedata
 from collections import Counter
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 
 from .audd_client import is_placeholder_artwork
 from .fingerprints import Fingerprints, QueryMatch, score_reference, voting_moments
@@ -127,6 +127,8 @@ DURATION_SOURCE = "duration_source"
 POSITION_CHECKED = "position_checked"
 # AudD named this track on a length request but knows no length for it: never ask again
 LENGTH_CHECKED = "length_checked"
+# AudD lengths that a play of this track ran past (another edit): never stored again
+SHORT_DURATIONS = "short_durations"
 
 
 def _normalize(text: str) -> str:
@@ -236,6 +238,18 @@ def _merge_rows(db: sqlite3.Connection, keep_id: int, drop_id: int) -> int:
         (_dump(merged), keep_id),
     )
     return int(moved)
+
+
+def _is_seconds(value: Any) -> TypeGuard[float]:
+    """Return whether value is a positive number of seconds."""
+    return not isinstance(value, bool) and isinstance(value, int | float) and value > 0
+
+
+def _is_short(metadata: dict[str, Any], seconds: Any) -> bool:
+    """Return whether a play of this track ran past this length before (within 1 s)."""
+    return _is_seconds(seconds) and any(
+        abs(seconds - short) <= 1.0 for short in metadata.get(SHORT_DURATIONS, [])
+    )
 
 
 def _is_empty(field_name: str, value: Any) -> bool:
@@ -378,6 +392,8 @@ class FingerprintDatabase:
             merged = {**stored}
             for field_name, value in metadata.items():
                 if value not in (None, "") and _is_empty(field_name, merged.get(field_name)):
+                    if field_name == "duration_seconds" and _is_short(merged, value):
+                        continue  # a play ran past this length before (see distrust_duration)
                     merged[field_name] = value
             if merged != stored:
                 db.execute(
@@ -630,6 +646,34 @@ class FingerprintDatabase:
     def mark_length_checked(self, track_id: int) -> None:
         """Remember that AudD named this track on a length request but reported no length."""
         self._mark(track_id, LENGTH_CHECKED)
+
+    def distrust_duration(self, track_id: int, longer: float | None) -> bool:
+        """
+        Replace the stored AudD length by a longer one, or drop it: a play ran past it.
+
+        AudD's length is often another edit's (Barry White Sheet Music A1, 2026-12-05: the first
+        hit gave a 294 s edit of a 7 min LP track, and every later play got a false track boundary
+        at 294 s until two real ends were observed). A measured length is never touched. The
+        dropped value is remembered so a later hit of that edit does not store it again, and the
+        once-per-track length request is not made for it. Returns whether anything changed.
+        """
+
+        def change(metadata: dict[str, Any]) -> bool:
+            value = metadata.get("duration_seconds")
+            if metadata.get(DURATION_SOURCE) == "observed" or not _is_seconds(value):
+                return False
+            old = float(value)
+            if longer is not None and longer <= old:
+                return False
+            metadata[SHORT_DURATIONS] = sorted({*metadata.get(SHORT_DURATIONS, []), old})
+            if longer is None:
+                del metadata["duration_seconds"]
+                metadata[LENGTH_CHECKED] = True
+            else:
+                metadata["duration_seconds"] = longer
+            return True
+
+        return bool(self._update_metadata(track_id, change))
 
     def _mark(self, track_id: int, field_name: str) -> None:
         def change(metadata: dict[str, Any]) -> None:

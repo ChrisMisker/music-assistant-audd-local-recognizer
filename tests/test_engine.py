@@ -1982,3 +1982,46 @@ async def test_a_needle_moved_back_without_a_gap_is_not_a_length(
     assert messages(caplog, "Track boundary (no gap)")
     assert messages(caplog, "went on from another position at 50s of it: no length observed")
     assert messages(caplog, "Track 1: observed length") == []
+
+
+async def test_an_audd_position_past_the_stored_length_replaces_it(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression (Barry White Sheet Music A1, 2026-12-05): a 294 s edit of a 7 min LP track."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 60})  # the first hit names a 60 s edit
+    await h.play(1, 60)
+    h.durations[1] = 120  # the hit after the false soft boundary names the LP version
+    await h.play(1, 55, start=60)
+    assert messages(caplog, "Track boundary (no gap)")
+    assert messages(caplog, "past its stored length (60s): stored AudD's 120s instead")
+    await h.quiet(SIDE_END)
+    caplog.clear()
+    h.durations[1] = 60  # the short edit again: not stored again
+    await h.play(1, 115)
+    assert messages(caplog, "Track boundary (no gap)") == []
+
+
+async def test_a_local_play_running_past_the_stored_length_drops_it(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 120})
+    await h.play(1, 115)  # learned whole, with its song start
+    await h.quiet(SIDE_END)
+    track_id = 1  # the first track of an empty database
+
+    def short(metadata: dict[str, Any]) -> None:
+        metadata["duration_seconds"] = 60  # as if AudD had named a 60 s edit
+
+    h.db._update_metadata(track_id, short)
+    await h.play(1, 115)  # local: soft boundary at 65 s, then the same play goes on
+    assert messages(caplog, "Track boundary (no gap)")
+    assert messages(caplog, "played on past its stored length")
+    metadata = h.db.track_metadata(track_id)
+    assert "duration_seconds" not in metadata
+    assert metadata["short_durations"] == [60]
+    await h.quiet(SIDE_END)
+    caplog.clear()
+    await h.play(1, 115)
+    assert messages(caplog, "Track boundary (no gap)") == []

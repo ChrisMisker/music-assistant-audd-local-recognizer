@@ -31,7 +31,7 @@ import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeGuard, cast
 
 from . import speed_calibration as calibration_rules
 from .audd_client import AudDError, AudDNoMatch, parse_timecode
@@ -342,6 +342,9 @@ CONTINUATION_CONFIRM_VOTES = 3
 # unidentified, or another song settles it as an end.
 PENDING_LENGTH_MAX_SILENCE_SECONDS = 20.0
 END_REACHED_SECONDS = 30.0
+# A soft boundary followed by the same song from (about) the same song start: one play that ran
+# past its stored AudD length (another edit). Within this many seconds of the previous play's start.
+CONTINUED_PLAY_SECONDS = 10.0
 CONTINUATION_PATIENCE_LOOKUPS = 5
 POSITION_LEAD_FACTOR = 2
 POSITION_RIVAL_SECONDS = 5
@@ -1009,7 +1012,7 @@ def _track_length(metadata: dict[str, Any], hit: dict[str, Any] | None = None) -
     return (hit or {}).get("duration_seconds") or metadata.get("duration_seconds")
 
 
-def _positive(value: Any) -> bool:
+def _positive(value: Any) -> TypeGuard[float]:
     """Return whether value is a usable positive number (a duration)."""
     return not isinstance(value, bool) and isinstance(value, int | float) and value > 0
 
@@ -1488,14 +1491,14 @@ class RecognitionEngine:
         )
         # Timing comes from this hit: the timecode is where this sample ended in the song.
         duration = _track_length(metadata, hit)
+        timecode = parse_timecode(hit.get("audd_timecode"))
         song_start_at, exact = self._audd_song_start(
-            passage,
-            track_id,
-            metadata,
-            window_end,
-            parse_timecode(hit.get("audd_timecode")),
-            duration=duration,
+            passage, track_id, metadata, window_end, timecode, duration=duration
         )
+        if exact and timecode is not None:
+            metadata = await self._ran_past_length(passage, track_id, metadata, timecode, hit)
+            if not self._is_current(passage):
+                return
         self._identify(
             passage,
             track_id,
@@ -1511,6 +1514,44 @@ class RecognitionEngine:
             passage.early_windows.append((window_end, query))
             passage.early_holes[window_end] = await self._holes(pcm)
         await self._store_early_windows(passage)
+
+    async def _ran_past_length(
+        self,
+        passage: Passage,
+        track_id: int,
+        metadata: dict[str, Any],
+        timecode: float,
+        hit: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Replace the stored AudD length when this hit's song position is already past it.
+
+        Another edit's length (Barry White Sheet Music A1, 2026-12-05: 294 s stored, the LP plays
+        7 min) gave every later play a false track boundary until two real ends were observed.
+        Returns the track's metadata as stored now.
+        """
+        stored_value, longer_value = metadata.get("duration_seconds"), hit.get("duration_seconds")
+        if (
+            metadata.get(DURATION_SOURCE) == "observed"
+            or not _positive(stored_value)
+            or not _positive(longer_value)
+        ):
+            return metadata
+        stored, longer = float(stored_value), float(longer_value)  # int or float
+        if timecode <= stored + SONG_START_TOLERANCE_SECONDS or longer <= timecode:
+            return metadata
+        if not await self._run_blocking(self._db.distrust_duration, track_id, longer):
+            return metadata
+        self.logger.info(
+            "%s is at %.0fs of the song, past its stored length (%.0fs): stored AudD's %.0fs "
+            "instead (passage %s)",
+            describe(metadata),
+            timecode,
+            stored,
+            longer,
+            passage.short_id,
+        )
+        return await self._run_blocking(self._db.track_metadata, track_id) or metadata
 
     async def _judge_local(self, passage: Passage, local: LocalLookup) -> bool:
         """Apply the acceptance rules; return True if the passage got identified."""
@@ -2398,7 +2439,21 @@ class RecognitionEngine:
             if previous.song_start_at is not None and previous.song_start_exact:
                 length = real_end - previous.song_start_at
                 expected = _track_length(passage.metadata or {})
-                if previous.track_id == passage.track_id and not (
+                if (
+                    previous.track_id == passage.track_id
+                    and abs(length) <= CONTINUED_PLAY_SECONDS
+                    and passage.identified_locally
+                ):
+                    # the same play went on through the end its stored length implied: that
+                    # length was another edit's (an AudD hit replaces it in _ran_past_length)
+                    if await self._run_blocking(self._db.distrust_duration, passage.track_id, None):
+                        self.logger.info(
+                            "%s played on past its stored length: that AudD length is no longer "
+                            "used; a length measured at its real end will be (passage %s)",
+                            describe(passage.metadata),
+                            previous.passage_id[:8],
+                        )
+                elif previous.track_id == passage.track_id and not (
                     _positive(expected) and length >= expected - END_REACHED_SECONDS
                 ):
                     # the same song again without a gap: the needle was moved back or ahead
