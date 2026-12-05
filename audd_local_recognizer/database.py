@@ -122,6 +122,15 @@ ALIASES = "aliases"
 # metadata fields for track timing (see set_song_start, record_observed_duration)
 SONG_STARTS = "song_starts"
 OBSERVED_DURATIONS = "observed_durations"
+# The silence threshold each observed length was measured at (0.13), aligned with
+# OBSERVED_DURATIONS: a fade-out crosses a higher threshold earlier, so lengths measured at
+# -45 dBFS (fixed, before 0.12) and at a learned -44.1 dBFS differed by 2-4 s (15 s for the
+# Foreigner Suite's long fade) and were not adopted. Only lengths measured at about the same
+# threshold are compared. null = independent of the threshold (the next song's exact start);
+# UNKNOWN_THRESHOLD = measured before 0.13.
+OBSERVED_THRESHOLDS = "observed_thresholds"
+UNKNOWN_THRESHOLD = "?"
+OBSERVED_THRESHOLD_MATCH_DB = 0.5
 DURATION_SOURCE = "duration_source"
 # AudD was asked once where this track is (see engine POSITION_CHECK_*): never ask again
 POSITION_CHECKED = "position_checked"
@@ -243,6 +252,15 @@ def _merge_rows(db: sqlite3.Connection, keep_id: int, drop_id: int) -> int:
 def _is_seconds(value: Any) -> TypeGuard[float]:
     """Return whether value is a positive number of seconds."""
     return not isinstance(value, bool) and isinstance(value, int | float) and value > 0
+
+
+def _same_threshold(a: Any, b: Any) -> bool:
+    """Whether two observed lengths were measured at about the same silence threshold."""
+    if a is None or b is None:
+        return True  # an end that did not depend on the threshold
+    if isinstance(a, str) or isinstance(b, str):
+        return bool(a == b)
+    return abs(float(a) - float(b)) <= OBSERVED_THRESHOLD_MATCH_DB
 
 
 def _is_short(metadata: dict[str, Any], seconds: Any) -> bool:
@@ -766,22 +784,38 @@ class FingerprintDatabase:
         return int(moved)
 
     def record_observed_duration(
-        self, track_id: int, seconds: float, tolerance: float
+        self, track_id: int, seconds: float, tolerance: float, threshold: float | None = None
     ) -> float | None:
         """
         Add an observed track length; adopt it once two recent observations agree.
 
         Returns the adopted duration (stored as duration_seconds, source "observed") or None.
         AudD's length is often another edit (a live recording, a single), so a length measured
-        on this very record wins once it has been seen twice.
+        on this very record wins once it has been seen twice. threshold: the silence threshold
+        (dBFS) the end was measured at, None when the end did not depend on it; the new length
+        is compared with the latest earlier one measured at about the same threshold.
         """
 
         def change(metadata: dict[str, Any]) -> float | None:
-            observed = [*list(metadata.get(OBSERVED_DURATIONS) or [])[-3:], round(seconds, 1)]
+            old = list(metadata.get(OBSERVED_DURATIONS) or [])
+            tags = list(metadata.get(OBSERVED_THRESHOLDS) or [])[-len(old) :] if old else []
+            tags = [UNKNOWN_THRESHOLD] * (len(old) - len(tags)) + tags  # before 0.13: unknown
+            old, tags = old[-3:], tags[-3:]
+            observed = [*old, round(seconds, 1)]
+            mark = None if threshold is None else round(threshold, 1)
             metadata[OBSERVED_DURATIONS] = observed
-            if len(observed) < 2 or abs(observed[-1] - observed[-2]) > tolerance:
+            metadata[OBSERVED_THRESHOLDS] = [*tags, mark]
+            earlier = next(
+                (
+                    float(value)
+                    for value, tag in zip(reversed(old), reversed(tags), strict=True)
+                    if _same_threshold(tag, mark)
+                ),
+                None,
+            )
+            if earlier is None or abs(observed[-1] - earlier) > tolerance:
                 return None
-            adopted = round((float(observed[-1]) + float(observed[-2])) / 2, 1)
+            adopted = round((float(observed[-1]) + earlier) / 2, 1)
             metadata["duration_seconds"] = adopted
             metadata[DURATION_SOURCE] = "observed"
             return adopted

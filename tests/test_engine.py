@@ -1044,6 +1044,18 @@ async def test_the_length_check_ignores_another_name(
     assert [m["title"] for m in h.published] == ["Song 1", "Song 1"]
 
 
+async def test_the_position_is_asked_up_to_five_times_when_audd_misses(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AudD often misses live recordings: the position check keeps trying (0.13: 5, was 2)."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(sparse_every=3)
+    await _weak_position_after_a_gap(h)  # an uncertain local position: the check is due
+    h.audd_script = [None] * 5 + [PLAYING]  # five misses, then AudD would answer
+    await h.play(1, 200, start=190)
+    assert len(messages(caplog, "Asking AudD for the position")) == 5
+
+
 async def test_a_track_audd_knows_no_length_for_is_asked_only_once(
     make_harness: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1275,6 +1287,43 @@ async def test_a_weak_far_position_after_a_gap_is_not_trusted(
     await h.play(1, 30, start=100)  # the same stretch after a gap: a weak local position
     assert messages(caplog, "Position of Artist 1 - Song 1 uncertain")
     assert messages(caplog, "Expected end of Artist 1 - Song 1 at 300s (song started at 0s")
+
+
+async def _weak_position_after_a_gap(h: Any) -> None:
+    """Learn song 1 from 100 s on without a song start, then play it from 160 s after a gap."""
+    await h.play(1, 120, start=100)  # no timecode: the stored play is assumed to start the song
+    await h.quiet(GAP)
+    h.db.upsert_track({**metadata_for(1), "duration_seconds": 300})  # a known length
+    await h.quiet(LIFT)
+    await h.play(1, 30, start=160)  # 60 s later in the song than that play: start -60 s, weak
+
+
+async def test_a_gap_where_the_weak_position_said_confirms_it(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The distrusted local start predicted the song's end; the gap came there: keep it."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(sparse_every=3)
+    await _weak_position_after_a_gap(h)
+    assert messages(caplog, "Position of Artist 1 - Song 1 uncertain (song start -60s")
+    await h.play(1, 208, start=190)  # on to 240 s of the passage: -60 + 300
+    await h.quiet(GAP)
+    assert messages(caplog, "The gap at 238s fits the end the local position implied (240s)")
+    starts = (h.db.track_metadata(1) or {})["song_starts"]
+    assert -60.0 in starts.values()
+    assert not messages(caplog, "observed length")  # the length decided the fit
+
+
+async def test_a_lifted_needle_does_not_confirm_a_weak_position(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    h = make_harness(sparse_every=3)
+    await _weak_position_after_a_gap(h)
+    await h.play(1, 120, start=190)  # lifted at 150 s of the passage, 90 s before that end
+    await h.quiet(GAP)
+    assert not messages(caplog, "fits the end the local position implied")
+    assert "song_starts" not in (h.db.track_metadata(1) or {})
 
 
 async def test_a_weak_position_is_decided_later(

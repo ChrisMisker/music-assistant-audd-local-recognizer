@@ -151,8 +151,13 @@ MAX_DURATION_CHECKS_PER_PASSAGE = 2
 # +3.6 % calls (old plays without stored starts, one-off per track in real use); on the Father
 # Figure needle drop the soft boundary moved from 08:13:55 to 08:11:04, when B2 really began.
 # 24 s leaves the evidence time to decide the position on its own first (Ink: 19 s).
+# 5 tries (2 until 0.13): AudD often misses live recordings, and the position check is the only
+# way their plays get a start. Measured 2026-12-05 over all 102 recordings (432 passages): after
+# misses, AudD's next try still hit 22 % (2nd), 35 % (3rd), 30 % (4th), 23 % (5th), then 5-8 %.
+# The extra requests are rare: once per track until AudD answers, only for a local hit whose
+# position is uncertain (7 position checks in a week of listening).
 POSITION_CHECK_DELAY_SECONDS = 24.0
-MAX_POSITION_CHECKS_PER_PASSAGE = 2
+MAX_POSITION_CHECKS_PER_PASSAGE = 5
 POSITION_AGREEMENT_SECONDS = 3.0
 # An AudD hit whose timecode puts the song start far before a passage that began after a gap is
 # usually right (a needle drop, another edit: 4 of 7 cases 2026-11-20..23) but can be another track
@@ -312,6 +317,16 @@ MIN_UNIQUE_COVERAGE_SECONDS = 30
 # or trimmed). Measured on 45 local hits of all recordings: genuine starts after a gap -9..+1 s.
 LOCAL_START_PRIOR_SECONDS = 15
 RELIABLE_POSITION_VOTES = 12
+# ...but kept after all when the gap at the end of the passage comes where that start and the
+# track's length put the song's end (0.13; the AudD analogue is _confirm_needle_drop): the song
+# end may come up to LOCAL_START_END_EARLY_SECONDS before (a fade-out reaches the silence
+# threshold before the stored length) or LOCAL_START_END_LATE_SECONDS after. Measured 2026-12-05
+# on the 31 distrusted local starts of all recordings: 10 gaps came -8.9..-0.2 s from that end
+# (9 within -6..+3); the nearest others at -12 and -13 s (mostly lifted needles of a test). The
+# start is stored for this play (later plays are positioned by it); no length is observed from
+# it (the length decided the fit).
+LOCAL_START_END_EARLY_SECONDS = 6.0
+LOCAL_START_END_LATE_SECONDS = 3.0
 # Decide the position later (2026-11-20, needle drops in Foreigner Suite: all three positions were
 # right but too weak to trust at the first hit): after a local identification without an exact
 # song start, every learned window is also looked up for up to LATER_POSITION_LOOKUPS windows. The
@@ -1118,7 +1133,8 @@ class RecognitionEngine:
         self.last_close_at = 0.0  # stream seconds when the last passage closed
         # a length measured at a gap, kept until the next passage shows the gap was not a quiet
         # moment inside the same song (Hard Day's 0:25 noted 22.6 and 18.8 s, 2026-11-21)
-        self.pending_length: tuple[int, float] | None = None
+        # (track id, length, silence threshold it was measured at) of the last gap
+        self.pending_length: tuple[int, float, float] | None = None
         self.dropout_seconds = 0.0
         self.shown_passage_id: str | None = None  # passage whose track MA shows
         self.background: set[asyncio.Task[None]] = set()
@@ -1246,6 +1262,7 @@ class RecognitionEngine:
         self._commit_pending_length()
         self.last_close_at = self.stream_seconds
         self._confirm_needle_drop(passage, level, chunk_seconds)
+        start_from_gap = self._confirm_local_start(passage, level, chunk_seconds)
         if passage.track_id is not None and passage.song_start_at is not None:
             self.last_play = (passage.track_id, passage.opened_at + passage.song_start_at)
         self.logger.info(
@@ -1261,11 +1278,16 @@ class RecognitionEngine:
             and passage.song_start_at is not None
             and passage.song_start_exact
             and level > DROPOUT_DBFS
+            and not start_from_gap
         ):
             # the chunk that confirmed the gap is not part of the passage
             song_end = passage.seconds - (self.gap.silence_seconds - chunk_seconds)
             self._commit_pending_length()
-            self.pending_length = (passage.track_id, song_end - passage.song_start_at)
+            self.pending_length = (
+                passage.track_id,
+                song_end - passage.song_start_at,
+                self.gap.silence_dbfs,
+            )
         elif (tail_of := self._soft_boundary_tail(passage, level)) is not None:
             # the previous track went on past its expected end and stopped here
             previous = tail_of
@@ -1280,7 +1302,7 @@ class RecognitionEngine:
                 previous.track_id,
                 length,
             )
-            self.pending_length = (previous.track_id, length)
+            self.pending_length = (previous.track_id, length, self.gap.silence_dbfs)
 
     def _confirm_needle_drop(self, passage: Passage, level: float, chunk_seconds: float) -> None:
         """Trust a distrusted AudD timecode after all when a real gap comes where it said."""
@@ -1307,6 +1329,37 @@ class RecognitionEngine:
         passage.song_start_at, passage.song_start_exact = passage.doubted_start, True
         passage.end_check_at = None
         self._in_background(self._settle(passage))
+
+    def _confirm_local_start(self, passage: Passage, level: float, chunk_seconds: float) -> bool:
+        """Trust a distrusted local song start after all when the gap comes where it said."""
+        local = passage.uncertain_local_start
+        if (
+            local is None
+            or passage.track_id is None
+            or passage.song_start_exact
+            or passage.song_start_at is None
+            or passage.track_end_at is None
+            or level <= DROPOUT_DBFS
+        ):
+            return False
+        implied_end = local + passage.track_end_at - passage.song_start_at
+        song_end = passage.seconds - (self.gap.silence_seconds - chunk_seconds)
+        if not (
+            -LOCAL_START_END_EARLY_SECONDS <= song_end - implied_end <= LOCAL_START_END_LATE_SECONDS
+        ):
+            return False
+        self.logger.info(
+            "The gap at %.0fs fits the end the local position implied (%.0fs): %s started %.0fs "
+            "before passage %s after all",
+            song_end,
+            implied_end,
+            describe(passage.metadata),
+            -local,
+            passage.short_id,
+        )
+        passage.song_start_at, passage.song_start_exact = local, True
+        self._in_background(self._settle(passage))
+        return True
 
     @staticmethod
     def _soft_boundary_tail(passage: Passage, level: float) -> ClosedPlay | None:
@@ -2403,7 +2456,7 @@ class RecognitionEngine:
             else "",
         )
         if self.pending_length is not None:
-            pending_track, pending_seconds = self.pending_length
+            pending_track, pending_seconds, _ = self.pending_length
             expected = _track_length(metadata)
             if (
                 pending_track == track_id
@@ -2559,13 +2612,18 @@ class RecognitionEngine:
     def _commit_pending_length(self) -> None:
         """Record the length measured at the last gap (it was a real end, not a quiet moment)."""
         if self.pending_length is not None:
-            track_id, seconds = self.pending_length
+            track_id, seconds, threshold = self.pending_length
             self.pending_length = None
-            self._in_background(self._observe_length(track_id, seconds))
+            self._in_background(self._observe_length(track_id, seconds, threshold))
 
-    async def _observe_length(self, track_id: int, played_seconds: float) -> None:
+    async def _observe_length(
+        self, track_id: int, played_seconds: float, threshold: float | None = None
+    ) -> None:
         """
         Record a length measured on this record, in turntable seconds as measured.
+
+        threshold: the silence threshold of the gap that ended it (None: the next song's exact
+        start ended it); only lengths measured at about the same threshold are compared.
 
         Not scaled by the AudD speed correction (until 2026-11-20 it was divided by it, so one
         track measured at -3 % and at -2 % gave lengths ~1 % apart that were never adopted).
@@ -2579,6 +2637,7 @@ class RecognitionEngine:
                 track_id,
                 seconds,
                 OBSERVED_LENGTH_TOLERANCE_SECONDS,
+                threshold,
             )
         except Exception:
             self.logger.exception("Could not record an observed length (track %d)", track_id)

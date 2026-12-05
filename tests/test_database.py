@@ -621,3 +621,27 @@ def test_reopening_rekeys_dash_suffixes_and_merges_their_duplicates(tmp_path: Pa
     with sqlite3.connect(db.path) as conn:
         keys = [row[0] for row in conn.execute("SELECT track_key FROM tracks")]
     assert keys == ["george michael\x1ffather figure (live)"]
+
+
+def test_observed_lengths_are_compared_at_the_same_silence_threshold(db_path: Path) -> None:
+    """A fade-out ends earlier at a higher threshold: only like with like (0.13)."""
+    db = FingerprintDatabase(db_path)
+    track = db.upsert_track(META)
+    assert db.record_observed_duration(track, 197.0, 3.0, -45.0) is None
+    assert db.record_observed_duration(track, 193.0, 3.0, -44.1) is None  # 4 s: other threshold
+    assert db.record_observed_duration(track, 192.0, 3.0, -44.3) == 192.5  # 0.2 dB apart
+    metadata = db.track_metadata(track)
+    assert metadata is not None
+    assert metadata["observed_thresholds"] == [-45.0, -44.1, -44.3]
+
+
+def test_old_observed_lengths_pair_only_with_lengths_that_do_not_depend_on_it(
+    db_path: Path,
+) -> None:
+    db = FingerprintDatabase(db_path)
+    track = db.upsert_track({**META, "observed_durations": [150.0, 180.0]})
+    assert db.record_observed_duration(track, 180.5, 3.0, -44.1) is None  # threshold unknown
+    assert db.record_observed_duration(track, 181.0, 3.0, None) == 180.8  # next song's start
+    metadata = db.track_metadata(track)
+    assert metadata is not None
+    assert metadata["observed_thresholds"] == ["?", "?", -44.1, None]
