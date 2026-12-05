@@ -61,7 +61,7 @@ from .speed_calibration import SpeedCalibration, edge_speeds, wall_clock
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Awaitable, Callable, Coroutine, Iterator
+    from collections.abc import Awaitable, Callable, Coroutine, Iterable, Iterator
     from contextlib import AbstractContextManager
 
     from .database import FingerprintDatabase, LocalLookup, MatchRow
@@ -562,18 +562,33 @@ def _bin_pairs(seen: Bin) -> Iterator[tuple[str, int]]:
     )
 
 
+def _passes(entry: tuple[int, int, int, int, int], min_ordinary: int, large: int | None) -> bool:
+    """Return whether a counted cluster passes the filter (enough ordinary votes, or large)."""
+    return entry[3] >= min_ordinary or (large is not None and entry[0] >= large)
+
+
 def _strongest_center(
-    counted: dict[int, tuple[int, int, int, int, int]], min_ordinary: int, large: int | None
+    counted: dict[int, tuple[int, int, int, int, int]],
+    min_ordinary: int,
+    large: int | None,
+    centers: Iterable[int] | None = None,
+    current: int | None = None,
 ) -> int | None:
-    """Return the first center (in order) of the strongest cluster that passes the filter."""
-    best: int | None = None
-    best_rank = (-1, -1)
-    for center in sorted(counted):
-        votes, lookups, _latest, ordinary, _counted_at = counted[center]
-        if ordinary < min_ordinary and (large is None or votes < large):
+    """
+    Return the strongest cluster's center that passes the filter, the lowest center on a tie.
+
+    With centers, only those and the current best are compared: enough when only those centers
+    were recounted, because a cluster's counts only grow (see TimelineEvidence._count).
+    """
+    best = current
+    best_rank = (*counted[current][:2], -current) if current is not None else (-1, -1, 0)
+    for center in counted if centers is None else centers:
+        entry = counted[center]
+        if not _passes(entry, min_ordinary, large):
             continue
-        if (votes, lookups) > best_rank:
-            best, best_rank = center, (votes, lookups)
+        rank = (entry[0], entry[1], -center)
+        if rank > best_rank:
+            best, best_rank = center, rank
     return best
 
 
@@ -744,8 +759,6 @@ class TimelineEvidence:
                 if center in bins
             }
         self._changed.pop(key, None)
-        if centers:
-            self._play_best.pop(key, None)
         latest_bit = 1 << self.lookups
         dense_only = self._dense_only
         for center in centers:
@@ -769,6 +782,16 @@ class TimelineEvidence:
                 self.lookups,
             )
         self._counted[key] = counted
+        # Keep each filter's strongest center up to date from the recounted centers alone: a
+        # cluster's votes, lookups and ordinary votes only grow (bins only gain hashes and later
+        # lookup bits; a hash is dense-only by its value, and a change of that recounts all), so
+        # no other center can overtake. Re-sorting every play's clusters after each lookup grew
+        # with the passage: ~90 ms per lookup on the HA Blue after 5 min unknown (2026-12-05).
+        if centers and (choices := self._play_best.get(key)):
+            for (min_ordinary, large), current in choices.items():
+                choices[min_ordinary, large] = _strongest_center(
+                    counted, min_ordinary, large, centers, current
+                )
         return counted
 
     def _song_start_clusters(
