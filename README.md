@@ -7,8 +7,9 @@ recognized **locally**, without any external service.
 
 > **AudD discovers. Local fingerprints remember. Music Assistant displays.**
 
-> ⚠️ **Status: experimental.** It works on real vinyl and is tested end to end, but it has
-> known limitations (see below). Feedback is welcome.
+> **Status: beta** (from 0.12). It does everything it is meant to do and is tested end to end on
+> real vinyl, but so far mostly on one setup; it has known limitations (see below). Feedback is
+> welcome.
 >
 > **It requires Music Assistant 2.11 beta (2.11.0b10 or later) or Nightly.** The live-source
 > analysis it depends on is not in a stable release yet. Developed and tested on Nightly; the beta
@@ -44,6 +45,12 @@ recognized **locally**, without any external service.
 - **Automatic silence detection:** the provider learns the noise level between tracks of each
   source, so track changes are found on any turntable, preamp or input level.
 - **The title goes sooner when a side has ended:** after 12 seconds of silence (was 30).
+- **Smoother playback while recognizing:** the short hiccups some listeners heard while an unknown
+  track was being looked up, or right after it, are almost all gone (one left in about 2 hours of
+  test records, against about eight in one unknown 7-minute track before). See the CHANGELOG.
+- **Track lengths from AudD that are wrong are corrected:** a track that plays on past the length
+  AudD reported (another edit of the song) no longer gets a false track change at every play; a
+  quiet moment inside a song, or moving the needle back within it, is no longer taken as its end.
 - **Fewer requests to Deezer:** stored covers are no longer checked again at every start.
 - **Lighter:** the fingerprint code is now part of the provider instead of a package that also
   loaded plotting and image libraries: about 27 MB less memory in Music Assistant and shorter
@@ -111,7 +118,7 @@ Music Assistant installation:
 1. In Music Assistant, open **Settings → Marketplace**.
 2. Open the **⋮** menu (top right) and **enable the community catalog** (you need the admin role).
 3. Go to the **Audio analysis** tab, find **Audio Recognizer: AudD + Local Fingerprints** (marked
-   *Community* and *Experimental*) and choose **Add**.
+   *Community* and *Beta*) and choose **Add**.
 4. In the provider's settings, choose your turntable input under **Audio sources to recognize**
    (a source that does not allow audio analysis is greyed out: turn that on in the source's own
    settings first) and enter your **AudD API token**.

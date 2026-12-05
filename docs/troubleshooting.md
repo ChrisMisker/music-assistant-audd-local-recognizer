@@ -10,6 +10,8 @@ The provider logs what it does and why at INFO level, in the Music Assistant log
 | `Noise floor learned: -48.6 dBFS from 5 quiet runs between music` / `Noise floor moved from …` | The noise level between tracks of this source was measured (about one record side), or changed by 1 dB or more (another turntable, preamp or volume): the thresholds follow it. |
 | `Expected end of … at 245s` | The track's length is known: learning stops a few seconds before that moment. |
 | `Track boundary (no gap): …` | The track should have ended but there was no silence (a gapless record): listening for the next track. |
+| `… is at …s of the song, past its stored length (…s): stored AudD's …s instead` / `… played on past its stored length: that AudD length is no longer used` | The track kept playing after the length AudD reported earlier (another edit of the song): the length is replaced, or dropped until it is measured on your record (from 0.12). |
+| `The gap before passage … was not the end of …` / `… went on from another position at …s of it: no length observed` | The same song came back after a quiet moment, or after you moved the needle within it: that was not the end of the track, so no length is measured (from 0.12). |
 | `No longer showing the previous track: …` | A new track started that is not recognized yet: Music Assistant shows the source again instead of the previous title. |
 | `Stream dropout: … ignored` | The audio stream delivered digital silence (a network/stream hiccup, not your record): the current track continues (up to 60 s in an identified track, 10 s otherwise). |
 | `LOCAL HIT: … votes=8 moments=4 ratio=0.889` | Recognized locally. More votes means more certain (6+ from at least 2 distinct moments of sound needed in one check). |

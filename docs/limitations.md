@@ -7,7 +7,9 @@ These are known and documented on purpose. Some are being worked on.
   it uses the track length that AudD reports: it stops learning a few seconds before the track
   should end, and a few seconds after that it starts listening for the next track, gap or not.
   When the next track is recognized, the provider corrects where the previous one really ended,
-  and lengths measured on your record replace AudD's. Limits: until a track's length is measured,
+  and lengths measured on your record replace AudD's. From 0.12, when a track plays on past the
+length AudD reported (AudD's length was another edit's), that length is replaced or no longer
+used, so the false track change does not come back at every play. Limits: until a track's length is measured,
   a few seconds of the next track can be learned under the previous name; real DJ mixes and long
   crossfades are not handled.
 - **Live versions are hard.** AudD often doesn't recognize live recordings, and the length it

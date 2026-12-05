@@ -2,7 +2,8 @@
 
 ## 0.12.0 (unreleased)
 
-Works out of the box on more turntables.
+Works out of the box on more turntables, and playback stays smooth while it recognizes. The
+provider is now marked **beta** instead of experimental.
 
 ### ⚠️ Worth knowing
 
@@ -14,8 +15,32 @@ Works out of the box on more turntables.
   silence detection* is on by default). If you had changed *Silence threshold* or *Resume
   threshold*, turn the new setting off to keep using them. Until the noise level is learned
   (about one record side per source), the default thresholds apply.
+- **Two Python settings of the whole Music Assistant process change while a source is being
+  recognized**, and are put back when the last session ends: Python's periodic memory clean-up
+  then skips the objects that already existed (a full clean-up runs in the silence between tracks
+  instead), and threads hand over to each other every 1 ms instead of every 5 ms. Both keep Music
+  Assistant's main loop on time; see *Smoother playback* below.
 
 ### Improved
+
+- **Smoother playback while recognizing.** Some listeners heard short hiccups, mostly while an
+  unknown track was being looked up: Music Assistant's main loop was late, and the live input then
+  gets a short gap of silence. Three causes were found and fixed. (1) Whenever the main loop
+  briefly let go of Python's lock, a busy background thread kept it for up to 5 ms, many times per
+  second of audio: on a Home Assistant Blue, the work for one second of audio took ~110 ms instead
+  of ~3 ms while the recognizer compared fingerprints; threads now hand over every 1 ms while a
+  source is recognized (26 ms in the same test). (2) Python's periodic memory clean-up paused all
+  of Music Assistant for ~0.3 s, sometimes in the music; it now walks only new objects during the
+  music and does the full walk in the silence between tracks. (3) Freeing the memory of a long
+  unknown track paused the main loop for ~0.16 s when the track ended; this now happens bit by bit
+  in the background. Over an afternoon of test records (about 2 hours, including a 7-minute track
+  AudD doesn't know and a live record without gaps), one pause long enough to hear was left in
+  the music (0.13 s, at the start of a session), where the same unknown track alone had given
+  about eight before.
+- **One odd sample no longer resets the learned speed.** When the speed was checked on a track
+  with a quiet intro, the search found a window 1 % away from where ten earlier identifications
+  had put it, and replaced the learned speed. A check of a confirmed speed now moves it part of the
+  way, as one identification does; a real speed change still gets there within a few tracks.
 
 - **AudD finds your music without setting a speed correction.** AudD recognizes a sample only
   within about 1 % of the speed of the recording it knows, and most turntables run a little fast
@@ -56,6 +81,17 @@ Works out of the box on more turntables.
   your source is shown for a few seconds before the next title.
 
 ### Fixed
+
+- **A track that plays on past AudD's length no longer gets a false track change at every play.**
+  AudD's length is sometimes that of another edit (a 4:54 edit of a 7-minute LP track, in our
+  tests). When AudD's position in the song is already past that length, or the track plays on
+  through the track change that length caused, the length is replaced by AudD's longer one or no
+  longer used until it is measured on your record. A length measured on your record is never
+  replaced this way.
+- **A quiet moment inside a song is not taken as its end.** When the same song came back after a
+  silence (a suite with a pause in it) or after you moved the needle back within it, that silence
+  was measured as the song's length; now a gap only counts as an end once a different song follows,
+  the next track is not recognized, or the silence lasts 20 seconds.
 
 - **A missing track length is asked once, as documented.** A track recognized locally without a
   stored length gets one AudD request to learn it. When AudD knew no length for it either, that
