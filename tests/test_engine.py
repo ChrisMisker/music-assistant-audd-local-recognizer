@@ -1969,3 +1969,16 @@ async def test_a_long_silence_settles_the_length(
     assert messages(caplog, "Track 1: observed length") == []  # not yet: the song may come back
     await h.quiet(SIDE_END - LIFT)
     assert messages(caplog, "Track 1: observed length 60s noted")
+
+
+async def test_a_needle_moved_back_without_a_gap_is_not_a_length(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression (When I Fall In Love, 2026-12-05): a quick needle move left no gap."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 150})
+    await h.play(1, 50)
+    await h.play(1, 130)  # put back at the start at once: no gap, the soft boundary comes mid-song
+    assert messages(caplog, "Track boundary (no gap)")
+    assert messages(caplog, "went on from another position at 50s of it: no length observed")
+    assert messages(caplog, "Track 1: observed length") == []

@@ -2396,7 +2396,22 @@ class RecognitionEngine:
                     previous.passage_id[:8],
                 )
             if previous.song_start_at is not None and previous.song_start_exact:
-                await self._observe_length(previous.track_id, real_end - previous.song_start_at)
+                length = real_end - previous.song_start_at
+                expected = _track_length(passage.metadata or {})
+                if previous.track_id == passage.track_id and not (
+                    _positive(expected) and length >= expected - END_REACHED_SECONDS
+                ):
+                    # the same song again without a gap: the needle was moved back or ahead
+                    # quickly (2026-12-05, When I Fall In Love: 101 s noted for a 185 s song)
+                    self.logger.info(
+                        "%s went on from another position at %.0fs of it: no length observed "
+                        "(passage %s)",
+                        describe(passage.metadata),
+                        length,
+                        previous.passage_id[:8],
+                    )
+                else:
+                    await self._observe_length(previous.track_id, length)
         except asyncio.CancelledError:
             raise
         except Exception:
