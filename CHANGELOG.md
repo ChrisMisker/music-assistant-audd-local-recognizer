@@ -55,6 +55,13 @@ Works out of the box on more turntables.
   keep the title; in the test recordings about 1 in 16 track changes had a longer pause, where
   your source is shown for a few seconds before the next title.
 
+### Fixed
+
+- **A missing track length is asked once, as documented.** A track recognized locally without a
+  stored length gets one AudD request to learn it. When AudD knew no length for it either, that
+  request was repeated at every play (2 of 296 tracks on our test system); the answer is now
+  remembered and it is not asked again.
+
 ## 0.11.0 (2026-12-04)
 
 Faster and lighter: a record you have played before is often named after 4 to 8 seconds instead
