@@ -2019,6 +2019,7 @@ class RecognitionEngine:
         window_end: float,
         *,
         expect: set[str] | None = None,
+        first: float | None = None,
     ) -> dict[str, Any] | None:
         """
         Send the sample that just missed at other speeds; on a hit, measure AudD's window.
@@ -2032,15 +2033,26 @@ class RecognitionEngine:
         passage.speed_swept = True
         tried = {passage.audd_last_speed}
         speeds = [s for s in cal.sweep_speeds() if s not in tried]
-        self.logger.info(
-            "Speed calibration: AudD missed at %+.2f%%; trying the same sample at up to %d other "
-            "speeds (%+.1f%% .. %+.1f%%) (passage %s)",
-            passage.audd_last_speed or 0.0,
-            len(speeds),
-            min(speeds),
-            max(speeds),
-            passage.short_id,
-        )
+        if first is not None:
+            speeds = [first, *(s for s in speeds if s != first)]
+            self.logger.info(
+                "Speed calibration: trying a sample at up to %d speeds (%+.1f%% .. %+.1f%%) "
+                "(passage %s)",
+                len(speeds),
+                min(speeds),
+                max(speeds),
+                passage.short_id,
+            )
+        else:
+            self.logger.info(
+                "Speed calibration: AudD missed at %+.2f%%; trying the same sample at up to %d "
+                "other speeds (%+.1f%% .. %+.1f%%) (passage %s)",
+                passage.audd_last_speed or 0.0,
+                len(speeds),
+                min(speeds),
+                max(speeds),
+                passage.short_id,
+            )
         found: tuple[float, dict[str, Any]] | None = None
         for speed in speeds:
             outcome = await self._sweep_request(passage, pcm, window_end, speed)
@@ -2184,7 +2196,7 @@ class RecognitionEngine:
         cal = self.calibration
         return (
             cal is not None
-            and cal.calibrated
+            and cal.state != calibration_rules.TENTATIVE  # uncalibrated: forgotten (forget())
             and cal.check_due
             and passage.identified_locally
             and not passage.speed_checked
@@ -2202,6 +2214,9 @@ class RecognitionEngine:
         assert passage.metadata is not None
         passage.speed_checked = True
         known = {track_key(passage.metadata), *passage.metadata.get(ALIASES, [])}
+        if not cal.calibrated:
+            await self._learn_speed_on_known(passage, pcm, window_end, known)
+            return
         self.logger.info(
             "Speed calibration: checking %+.2f%% on %s, a track AudD knows (passage %s)",
             cal.estimate,
@@ -2236,6 +2251,36 @@ class RecognitionEngine:
                 "it): keeping %+.2f%% (passage %s)",
                 describe(passage.metadata),
                 cal.estimate,
+                passage.short_id,
+            )
+
+    async def _learn_speed_on_known(
+        self, passage: Passage, pcm: bytes, window_end: float, known: set[str]
+    ) -> None:
+        """
+        Learn a forgotten speed on a track AudD knows: sweep at once, only that song counts.
+
+        After 'Forget the learned speed' there is no reason to wait for a track AudD misses: on a
+        track recognized locally the right answer is known, so a wrong song at some speed (AudD's
+        compilations) cannot set the speed (user's idea, 2026-12-05).
+        """
+        cal = self.calibration
+        assert cal is not None
+        assert passage.metadata is not None
+        if not cal.check_sweep_allowed(self._clock()):
+            return  # the daily limit: stays due for a later known track
+        self.logger.info(
+            "Speed calibration: learning the speed from scratch on %s, a track AudD knows "
+            "(passage %s)",
+            describe(passage.metadata),
+            passage.short_id,
+        )
+        found = await self._speed_sweep(passage, pcm, window_end, expect=known, first=cal.estimate)
+        if found is None and self._is_current(passage):
+            self.logger.info(
+                "Speed calibration: %s not found at any speed (AudD may not know this part of "
+                "it): trying again on the next known track (passage %s)",
+                describe(passage.metadata),
                 passage.short_id,
             )
 

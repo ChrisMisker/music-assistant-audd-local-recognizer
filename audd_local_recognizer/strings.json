@@ -74,7 +74,7 @@
     },
     "forget_speed": {
       "label": "Forget the learned speed",
-      "description": "Starts the speed calibration from scratch for every source, at 0 %: the next track AudD misses is tried at other speeds again (usually about 10, at most about 25 requests per source). Prefer 'Check the learned speed again', which keeps a speed that still works."
+      "description": "Starts the speed calibration from scratch for every source, at 0 %: the next track that is recognized locally (AudD knows it, so its answer can be verified) is tried at other speeds at once (usually about 10, at most about 25 AudD requests per source). Prefer 'Check the learned speed again', which keeps a speed that still works."
     },
     "fast_start": {
       "label": "Faster recognition at the start of known tracks",

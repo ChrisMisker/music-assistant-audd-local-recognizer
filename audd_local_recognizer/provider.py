@@ -371,8 +371,9 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
                 label="Forget the learned speed",
                 description=(
                     "Starts the speed calibration from scratch for every source, at 0 %: the next "
-                    "track AudD misses is tried at other speeds again (usually about 10, at most "
-                    "about 25 requests per source). Prefer 'Check the learned speed again', which "
+                    "track that is recognized locally (AudD knows it, so its answer can be "
+                    "verified) is tried at other speeds at once (usually about 10, at most about "
+                    "25 AudD requests per source). Prefer 'Check the learned speed again', which "
                     "keeps a speed that still works."
                 ),
                 depends_on=CONF_AUTO_SPEED,
@@ -708,8 +709,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         if not forgotten:
             return ConfigActionResult(message="No source had a learned speed.")
         return ConfigActionResult(
-            message="The learned speed is forgotten: it is found again the next time AudD "
-            "misses a track."
+            message="The learned speed is forgotten: it is found again on the next track that "
+            "is recognized locally."
         )
 
     def _calibration_engines(self) -> list[tuple[str, RecognitionEngine]]:

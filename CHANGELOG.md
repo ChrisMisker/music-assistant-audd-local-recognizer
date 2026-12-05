@@ -5,8 +5,9 @@
 ### New
 
 - **Forget the learned speed** (advanced setting, a button): starts the automatic speed
-  calibration from scratch for every source. The next track AudD misses is tried at other speeds
-  again (usually about 10, at most about 25 AudD requests per source). *Check the learned speed
+  calibration from scratch for every source. The next track that is recognized locally is tried
+  at other speeds at once (usually about 10, at most about 25 AudD requests per source); because
+  AudD knows that track, only the right answer can set the speed. *Check the learned speed
   again* remains the gentler choice: it keeps a speed that still works.
 
 ## 0.12.0 (2026-12-05)

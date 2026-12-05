@@ -236,9 +236,10 @@ def test_the_forget_button_starts_from_scratch_in_place() -> None:
     cal.check_due = True
     held = cal  # a running engine holds the same object
     assert cal.forget()
-    assert held == SpeedCalibration()
+    assert held == SpeedCalibration(check_due=True)  # the next known track is swept at once
     assert held.sweep_allowed(0.0)
     assert not SpeedCalibration().forget()
+    assert not held.forget()
 
 
 async def _learn_then_doubt(h: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -294,6 +295,27 @@ async def test_a_new_turntable_is_found_on_a_known_track(
     await h.quiet(3)  # a gap: the next track
     await h.play(2, 280)
     assert cal.estimate < -2.2
+
+
+async def test_a_forgotten_speed_is_learned_again_on_the_next_known_track(
+    make_harness: Any,
+) -> None:
+    """After 'Forget the learned speed' a known track is swept at once, from 0 % outwards."""
+    h = make_harness(
+        audd_window=(-1.75, -1.25),
+        speed_calibration=SpeedCalibration(estimate=-1.5, state=CALIBRATED),
+        durations={1: 300},  # a stored length: no one-off length request competes with the sweep
+    )
+    await h.play(1, 40)  # learned via AudD
+    await h.quiet(3)
+    cal = h.engine.calibration
+    assert cal.forget()
+    calls = len(h.wav_speeds)
+    await h.play(1, 40)  # recognized locally, then swept for that song
+    assert h.wav_speeds[calls : calls + 6] == [0.0, -0.5, 0.5, -1.0, 1.0, -1.5]
+    assert cal.state == CALIBRATED
+    assert cal.estimate == pytest.approx(-1.5, abs=0.13)
+    assert not cal.check_due
 
 
 async def test_a_check_that_finds_nothing_keeps_the_speed(

@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -177,13 +177,15 @@ class SpeedCalibration:
         Forget everything learned (the settings button), in place; return whether anything was.
 
         Back to uncalibrated at 0 %, also when a manual speed is set: the user asks to learn again
-        from scratch, so the next track AudD misses starts a new sweep. In place, because a running
-        session's engine holds this object.
+        from scratch. check_due: the next track recognized locally (AudD knows it, so its answer
+        can be verified) is swept at once; a track AudD misses before that sweeps too. In place,
+        because a running session's engine holds this object.
         """
         fresh = SpeedCalibration()
-        learned = self != fresh
+        learned = replace(self, check_due=False) != fresh
         for item in fields(self):
             setattr(self, item.name, getattr(fresh, item.name))
+        self.check_due = True
         return learned
 
     def check_sweep_allowed(self, now: float) -> bool:

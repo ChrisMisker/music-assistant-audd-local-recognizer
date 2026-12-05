@@ -74,7 +74,7 @@
     },
     "forget_speed": {
       "label": "Geleerde snelheid vergeten",
-      "description": "Begint de snelheidskalibratie voor elke bron opnieuw, bij 0 %: het volgende nummer dat AudD niet herkent, wordt weer op andere snelheden geprobeerd (meestal ongeveer 10, hooguit ongeveer 25 verzoeken per bron). Liever 'Geleerde snelheid opnieuw controleren': die houdt een snelheid die nog werkt."
+      "description": "Begint de snelheidskalibratie voor elke bron opnieuw, bij 0 %: het volgende nummer dat lokaal wordt herkend (AudD kent het, dus het antwoord is te controleren), wordt meteen op andere snelheden geprobeerd (meestal ongeveer 10, hooguit ongeveer 25 AudD-verzoeken per bron). Liever 'Geleerde snelheid opnieuw controleren': die houdt een snelheid die nog werkt."
     },
     "fast_start": {
       "label": "Snellere herkenning aan het begin van bekende nummers",
