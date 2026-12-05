@@ -536,6 +536,13 @@ def evidence_best(
     return evidence.best(track_id, min_ordinary, large)
 
 
+def evidence_release(evidence: TimelineEvidence, windows: list[tuple[float, Fingerprints]]) -> None:
+    """Free a closed passage's evidence and lookup fingerprints (see TimelineEvidence.release)."""
+    evidence.release()
+    while windows:
+        windows.pop()
+
+
 def evidence_position(
     evidence: TimelineEvidence,
     track_id: int,
@@ -704,6 +711,24 @@ class TimelineEvidence:
                 shift_bin = round(shift / COHERENCE_BIN_SECONDS)
                 self._changed.setdefault(key, set()).add(shift_bin)
                 bins[shift_bin] = _with_lookup(bins.get(shift_bin), row.fingerprint_hash, bit)
+
+    def release(self) -> None:
+        """
+        Drop everything, one play or hash at a time (call in a worker thread).
+
+        Freeing the evidence of a long unknown passage in one go took 160-195 ms on the HA Blue,
+        on the event loop when the passage closed (2026-12-05: the A3 boundary, 462 s unknown):
+        harmless in a gap, audible after a soft boundary. One dict or set freed as a whole is
+        one C call that keeps the GIL; popping items lets the event loop in between.
+        """
+        with self._lock:
+            self._order = None
+            for plays in (self._bins, self._counted, self._play_best, self._changed):
+                while plays:
+                    plays.popitem()
+            for hashes in (self._dense_only, self._ordinary_seen):
+                while hashes:
+                    hashes.pop()
 
     def _forget_counts(self) -> None:
         self._counted.clear()
@@ -1200,11 +1225,24 @@ class RecognitionEngine:
         )
         return passage
 
+    def _release(self, passage: Passage) -> None:
+        """Free a closed passage's heavy state in a worker thread, not on the event loop."""
+        evidence, windows = passage.evidence, passage.early_windows
+        passage.evidence = TimelineEvidence(self.frame_seconds, self._timed)
+        passage.early_windows = []
+        self._in_background(self._free(evidence, windows))
+
+    async def _free(
+        self, evidence: TimelineEvidence, windows: list[tuple[float, Fingerprints]]
+    ) -> None:
+        await self._run_blocking(evidence_release, evidence, windows)
+
     def _close_passage(self, level: float, chunk_seconds: float = 0.0) -> None:
         passage = self.passage
         self.passage = None  # in-flight tasks for it now discard their results
         if passage is None:
             return
+        self._release(passage)
         self._commit_pending_length()
         self.last_close_at = self.stream_seconds
         self._confirm_needle_drop(passage, level, chunk_seconds)
@@ -1310,6 +1348,7 @@ class RecognitionEngine:
     def _end_at_track_end(self, passage: Passage) -> None:
         """Soft boundary: the track should have ended, but no gap came (a gapless record)."""
         self.passage = None  # in-flight tasks for it now discard their results
+        self._release(passage)
         self.logger.info(
             "Track boundary (no gap): %s should have ended at %.0fs; passage %s closed after %.0fs",
             describe(passage.metadata),

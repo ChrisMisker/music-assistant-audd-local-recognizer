@@ -120,3 +120,15 @@ def test_incremental_best_equals_a_full_recount(seed: int) -> None:
             )
             assert got.shift_seconds == center * eng.COHERENCE_BIN_SECONDS
             assert got.latest_votes == clusters[track, passage][center][2]
+
+
+def test_release_empties_the_evidence() -> None:
+    """A closed passage's evidence is freed piecemeal in a worker thread: afterwards it is empty."""
+    evidence = TimelineEvidence()
+    query = {f"{n:020x}": [n] for n in range(0, 64 * DENSITY_DIVISOR, DENSITY_DIVISOR)}
+    rows = [MatchRow(fp_hash, pos[0] + 5, 1, "p", 0.0) for fp_hash, pos in query.items()]
+    for lookup in range(3):
+        evidence.add(query, rows, lookup * 6.0, dense=lookup == 0)
+    assert evidence.best() is not None
+    evidence.release()
+    assert evidence.best() is None

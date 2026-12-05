@@ -55,6 +55,7 @@ WINDOW_SIZED_WORK = (
     "evidence_add",
     "evidence_best",
     "evidence_position",
+    "evidence_release",
 )
 
 
