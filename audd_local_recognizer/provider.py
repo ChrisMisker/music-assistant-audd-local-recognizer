@@ -59,6 +59,7 @@ from .speed_calibration import (
     save_calibration,
     start_from_setting,
 )
+from .switch_interval import SwitchInterval
 
 if TYPE_CHECKING:
     from music_assistant_models.config_entries import ProviderConfig
@@ -183,6 +184,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         self._snapshot_task: asyncio.Task[None] | None = None
         # Python's full garbage collection, run in a silence between tracks (see quiet_gc.py)
         self._quiet_gc = QuietCollector()
+        # a shorter GIL switch interval while a session runs (see switch_interval.py)
+        self._switch_interval = SwitchInterval()
         self._gc_done_in_gap: set[str] = set()  # sessions whose current silence had its turn
         # background work started at load (warm-up); unload waits for it
         self._load_tasks: list[asyncio.Task[Any]] = []
@@ -784,6 +787,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             "on" if self._fast_start() else "off",
         )
         self._placeholders[session_id] = streamdetails.stream_metadata
+        self._quiet_gc.hold()  # Python's own collections walk only new objects (quiet_gc.py)
+        self._switch_interval.hold()
         self._engines[session_id] = RecognitionEngine(
             fmt=fmt,
             gap_settings=GapSettings(float(silence), float(resume), float(min_gap)),
@@ -967,7 +972,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             async with self._loopwatch.busy("gc object count"):
                 tracked = await asyncio.to_thread(tracked_objects)
         finally:
-            self._quiet_gc.running = False
+            self._quiet_gc.collected()
         self.logger.debug(
             "Collected garbage in a silence: %d unreachable objects, %.0f ms, %d objects tracked",
             found,
@@ -1050,6 +1055,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             await self._stop_recording(session_id)
         if self._snapshot_task is not None:
             self._snapshot_task.cancel()
+        self._quiet_gc.release()
+        self._switch_interval.release()
         # let the load-time work finish (its worker threads cannot be cancelled): a database
         # read in flight while the folder is deleted would create the file again (CI, 0.10)
         if pending := [task for task in self._load_tasks if not task.done()]:
@@ -1098,6 +1105,8 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             self.logger.info("Analysis ended: session=%s", session_id)
         if not self._engines:
             self._loopwatch.stop()
+            self._quiet_gc.release()
+            self._switch_interval.release()
         recorded = session_id in self._recorders and session_id not in self._record_only
         await self._stop_recording(session_id)
         self._split_waiting.discard(session_id)
