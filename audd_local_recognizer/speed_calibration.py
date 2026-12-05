@@ -107,10 +107,23 @@ class SpeedCalibration:
         self.last_dry_sweep_at = now
 
     def record_window(self, low: float, high: float) -> None:
-        """Record AudD's window [low, high] found by a sweep (one speed only: tentative)."""
+        """
+        Record AudD's window [low, high] found by a sweep (one speed only: tentative).
+
+        The first window sets the estimate. A check of an estimate that identifications already
+        confirmed counts like one more identification (LEARNING_RATE of the way): on 2026-12-05
+        one check on Coldplay's quiet intro found -3.20..-2.95 % and replaced -1.95 % learned from
+        ten hits, although 13 Coldplay hits in November came at -1.5 %. A real change of the
+        turntable's speed still gets there over the next checks and hits.
+        """
         self.sweeps += 1
         self.dry_sweeps = 0
-        self.estimate = round((low + high) / 2, 3)
+        centre = round((low + high) / 2, 3)
+        if self.state == CALIBRATED and self.hits > 0:
+            self.estimate = round(self.estimate + LEARNING_RATE * (centre - self.estimate), 3)
+            self._remember(centre)
+            return
+        self.estimate = centre
         self.state = CALIBRATED if high > low else TENTATIVE
         self.tentative_misses = 0
         self._remember(self.estimate)

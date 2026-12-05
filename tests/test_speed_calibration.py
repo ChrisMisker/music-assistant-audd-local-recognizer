@@ -277,8 +277,13 @@ async def test_a_new_turntable_is_found_on_a_known_track(
     assert h.wav_speeds[calls:] == [-1.5, -2.0, -1.0, -2.5, -0.5, -3.0, -3.25, -3.5, -2.75, -2.5]
     cal = h.engine.calibration
     assert cal.state == CALIBRATED
-    assert cal.estimate == pytest.approx(-3.0)
+    # one check counts like one identification (2026-12-05): -1.5 + 0.3 * (-3.0 + 1.5)
+    assert cal.estimate == pytest.approx(-1.95, abs=0.001)
     assert not cal.check_due
+    # the retries around the estimate reach the new speed; each hit moves it further
+    await h.quiet(3)  # a gap: the next track
+    await h.play(2, 280)
+    assert cal.estimate < -2.2
 
 
 async def test_a_check_that_finds_nothing_keeps_the_speed(
@@ -314,4 +319,22 @@ async def test_another_song_in_a_check_sweep_does_not_count(
     # the check at -1.5 misses, then the sweep's first speed names another song
     h.audd_script = [None, {"artist": "Someone", "title": "Else"}]
     await h.play(1, 40)
-    assert h.engine.calibration.estimate == pytest.approx(-3.0)
+    assert h.engine.calibration.estimate == pytest.approx(
+        -1.95, abs=0.001
+    )  # song 1's window, partly
+
+
+def test_a_check_of_a_confirmed_estimate_moves_it_like_one_identification() -> None:
+    """Regression (Coldplay intro, 2026-12-05): one check replaced ten hits' -1.95 % by -3.08 %."""
+    cal = SpeedCalibration(estimate=-1.95, state=CALIBRATED, hits=10)
+    cal.record_window(-3.2, -2.95)
+    assert cal.state == CALIBRATED
+    assert cal.estimate == pytest.approx(-1.95 + 0.3 * (-3.075 + 1.95), abs=0.001)
+    assert cal.history[-1] == pytest.approx(-3.075)
+
+
+def test_a_check_before_any_identification_sets_the_estimate() -> None:
+    """A calibrated estimate no hit has confirmed yet (just swept) is replaced as before."""
+    cal = SpeedCalibration(estimate=-1.5, state=CALIBRATED, hits=0)
+    cal.record_window(-3.0, -2.5)
+    assert cal.estimate == pytest.approx(-2.75)

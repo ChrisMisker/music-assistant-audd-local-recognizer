@@ -2002,7 +2002,7 @@ class RecognitionEngine:
         await self._store_calibration()
         if not self._is_current(passage):
             return None
-        passage.audd_hit_speed_percent = cal.estimate
+        passage.audd_hit_speed_percent = round((low + high) / 2, 3)
         return hit
 
     async def _measure_window(
