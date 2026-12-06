@@ -56,6 +56,7 @@ WINDOW_SIZED_WORK = (
     "evidence_best",
     "evidence_position",
     "evidence_release",
+    "other_tracks",
 )
 
 

@@ -1467,6 +1467,47 @@ async def test_the_end_check_tries_again_when_audd_misses(
     assert len(h.audd_calls) == calls + 4
 
 
+async def test_a_known_next_song_at_audds_implied_end_confirms_the_needle_drop_locally(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """George Michael Live In Paris (2026-12-06): the end check missed, the next title came late."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 200, 3: 200})
+    await h.play(3, 90)  # the next song is known locally, with its start
+    await h.quiet(GAP)
+    await h.settle()
+    calls = len(h.audd_calls)
+    h.audd_script = [PLAYING, PLAYING, None, None, None]  # the hit, the title check, misses
+    await h.play(1, 100, start=100)  # the needle drop: the last 100 s of song 1
+    await h.play(3, 60)  # the next song follows without a gap
+    await h.settle()
+    assert messages(caplog, "If it was a needle drop, Artist 1 - Song 1 ends at 100s")
+    assert messages(caplog, "Recognized Artist 3 - Song 3 locally from 100s")
+    assert messages(caplog, "Asking AudD whether") == []  # no request needed
+    assert len(h.audd_calls) == calls + 2  # the hit and the title check
+    assert messages(caplog, "Track boundary (no gap): Artist 1 - Song 1")
+    assert h.published[-1]["title"] == "Song 3"
+    starts = (h.db.track_metadata(2) or {}).get("song_starts", {})
+    assert sorted(starts.values()) == [-100.0]  # the needle drop's start, now stored
+
+
+async def test_a_known_song_elsewhere_does_not_end_the_needle_drop(
+    make_harness: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Another known song whose start is far from AudD's implied end proves nothing."""
+    caplog.set_level(logging.INFO)
+    h = make_harness(durations={1: 200, 3: 200})
+    await h.play(3, 90)
+    await h.quiet(GAP)
+    await h.settle()
+    h.audd_script = [PLAYING, PLAYING, None, None, None]
+    await h.play(1, 100, start=100)
+    await h.play(3, 60, start=30)  # song 3 from 30 s in: its start would be 70 s, not 100 s
+    await h.settle()
+    assert messages(caplog, "Local end check: Artist 3 - Song 3 plays here, but from 70s")
+    assert messages(caplog, "locally from") == []
+
+
 async def test_a_gap_at_audds_implied_end_confirms_the_needle_drop(
     make_harness: Any, caplog: pytest.LogCaptureFixture
 ) -> None:

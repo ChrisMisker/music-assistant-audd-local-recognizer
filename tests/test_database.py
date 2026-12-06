@@ -645,3 +645,21 @@ def test_old_observed_lengths_pair_only_with_lengths_that_do_not_depend_on_it(
     metadata = db.track_metadata(track)
     assert metadata is not None
     assert metadata["observed_thresholds"] == ["?", "?", -44.1, None]
+
+
+def test_lengths_that_ended_at_the_next_songs_start_pair_within_the_wider_tolerance(
+    db_path: Path,
+) -> None:
+    """George Michael Live In Paris (2026-12-06): One More Try 330.0 and 333.6 s, AudD 396 s."""
+    db = FingerprintDatabase(db_path)
+    old = db.upsert_track({**META, "observed_durations": [330.0]})  # before 0.13: unknown how
+    assert db.record_observed_duration(old, 333.6, 3.0, None, 6.0) == 331.8
+    tails = db.upsert_track({**META, "title": "Tails"})
+    assert db.record_observed_duration(tails, 330.0, 3.0, None, 6.0) is None
+    assert db.record_observed_duration(tails, 335.5, 3.0, None, 6.0) == 332.8
+    gaps = db.upsert_track({**META, "title": "Gaps"})  # a lifted needle ends in a gap too
+    assert db.record_observed_duration(gaps, 330.0, 3.0, -44.5, 6.0) is None
+    assert db.record_observed_duration(gaps, 333.6, 3.0, -44.5, 6.0) is None
+    far = db.upsert_track({**META, "title": "Far"})
+    assert db.record_observed_duration(far, 330.0, 3.0, None, 6.0) is None
+    assert db.record_observed_duration(far, 337.0, 3.0, None, 6.0) is None

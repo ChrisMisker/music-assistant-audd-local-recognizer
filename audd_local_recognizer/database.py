@@ -784,7 +784,12 @@ class FingerprintDatabase:
         return int(moved)
 
     def record_observed_duration(
-        self, track_id: int, seconds: float, tolerance: float, threshold: float | None = None
+        self,
+        track_id: int,
+        seconds: float,
+        tolerance: float,
+        threshold: float | None = None,
+        tail_tolerance: float | None = None,
     ) -> float | None:
         """
         Add an observed track length; adopt it once two recent observations agree.
@@ -794,6 +799,8 @@ class FingerprintDatabase:
         on this very record wins once it has been seen twice. threshold: the silence threshold
         (dBFS) the end was measured at, None when the end did not depend on it; the new length
         is compared with the latest earlier one measured at about the same threshold.
+        tail_tolerance: the tolerance when either length did not depend on a threshold (it ended
+        at the next song's exact start, see OBSERVED_TAIL_LENGTH_TOLERANCE_SECONDS in engine.py).
         """
 
         def change(metadata: dict[str, Any]) -> float | None:
@@ -805,15 +812,18 @@ class FingerprintDatabase:
             mark = None if threshold is None else round(threshold, 1)
             metadata[OBSERVED_DURATIONS] = observed
             metadata[OBSERVED_THRESHOLDS] = [*tags, mark]
-            earlier = next(
+            earlier, earlier_tag = next(
                 (
-                    float(value)
+                    (float(value), tag)
                     for value, tag in zip(reversed(old), reversed(tags), strict=True)
                     if _same_threshold(tag, mark)
                 ),
-                None,
+                (None, None),
             )
-            if earlier is None or abs(observed[-1] - earlier) > tolerance:
+            allowed = tolerance
+            if tail_tolerance is not None and (mark is None or earlier_tag is None):
+                allowed = max(tolerance, tail_tolerance)
+            if earlier is None or abs(observed[-1] - earlier) > allowed:
                 return None
             adopted = round((float(observed[-1]) + earlier) / 2, 1)
             metadata["duration_seconds"] = adopted

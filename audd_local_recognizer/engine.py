@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import uuid
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
@@ -106,6 +107,13 @@ UNCERTAIN_END_GUARD_SECONDS = 20
 # is taken as the rest of the previous track (see _soft_boundary_tail).
 SOFT_TAIL_MAX_SECONDS = 30
 OBSERVED_LENGTH_TOLERANCE_SECONDS = 3.0
+# A length that ended at the next song's exact start (a soft boundary corrected afterwards, no
+# threshold involved) pairs within this wider tolerance: on a live record such an end lies
+# somewhere in the applause. George Michael Live In Paris (2026-12-06): One More Try measured 330.0
+# and 333.6 s (AudD 396 s), 3.6 s apart, so not adopted, and the next title came 63 s late. Pairs
+# of such lengths in all recordings (n=23): 19 within 1 s, then 2, 4, 5 s and two at 90 s (a
+# misnamed play); a lifted needle gives a gap length and keeps the 3 s tolerance.
+OBSERVED_TAIL_LENGTH_TOLERANCE_SECONDS = 6.0
 # A lifted needle also ends in a real gap and so gives an observed length, but it is only noted:
 # adopting needs two observations within the tolerance. A rule that ignored gaps far before the
 # expected end (2026-11-19) blocked a real correction (Barry White, 188 s twice, AudD 280 s) in the
@@ -177,6 +185,16 @@ END_CHECK_ATTEMPTS = 3
 # A real gap this close to the end such a timecode implies confirms it without asking (Tom Odell,
 # 2026-11-24: implied end 97 s, gap at 93 s): the song start is stored and the length observed.
 NEEDLE_DROP_END_TOLERANCE_SECONDS = 10.0
+# The next song is often known locally (George Michael Live In Paris B, 2026-12-06: AudD was right
+# about Father Figure's needle drop at -102 s, the end check at 260 s got no match and the next try
+# named One More Try 36 s later, so the title changed 57 s late). So the learned windows ending
+# from FROM to UNTIL seconds after the implied end are also looked up locally: another track that
+# is accepted there (strong, or time-consistent) and whose song start lies within
+# NEEDLE_DROP_END_TOLERANCE_SECONDS of the implied end confirms the needle drop without AudD.
+LOCAL_END_CHECK = True
+LOCAL_END_CHECK_FROM_SECONDS = 6
+LOCAL_END_CHECK_UNTIL_SECONDS = 60
+LOCAL_END_CHECK_CANDIDATES = 3  # other tracks with the most shared hashes, judged per window
 # Lookup fingerprints of a still-unknown passage are kept (at most this many windows, i.e.
 # the first ~2 minutes) and stored as references once the passage is identified, so the
 # start of a track is learned too even when identification only succeeds later.
@@ -549,6 +567,12 @@ def evidence_best(
 ) -> Coherence | None:
     """Return the strongest cluster (see TimelineEvidence.best)."""
     return evidence.best(track_id, min_ordinary, large)
+
+
+def other_tracks(rows: list[MatchRow], exclude: int, limit: int) -> list[int]:
+    """Return the tracks with the most shared-hash rows in a lookup, apart from exclude."""
+    counts = Counter(row.track_id for row in rows if row.track_id != exclude)
+    return [track_id for track_id, _ in counts.most_common(limit)]
 
 
 def evidence_release(evidence: TimelineEvidence, windows: list[tuple[float, Fingerprints]]) -> None:
@@ -986,6 +1010,7 @@ class Passage:
     implied_end_at: float | None = None
     end_check_at: float | None = None
     end_check_attempts: int = 0
+    end_evidence: TimelineEvidence | None = None  # lookups after the implied end (local check)
     audd_hole_skips: int = 0  # AudD samples skipped in a row for stream holes
     identified_locally: bool = False  # by the stored plays, not by AudD
     # (track id, plays per song-position bucket) of the other plays, read once per track
@@ -1247,6 +1272,9 @@ class RecognitionEngine:
         passage.evidence = TimelineEvidence(self.frame_seconds, self._timed)
         passage.early_windows = []
         self._in_background(self._free(evidence, windows))
+        if passage.end_evidence is not None:
+            end_evidence, passage.end_evidence = passage.end_evidence, None
+            self._in_background(self._free(end_evidence, []))
 
     async def _free(
         self, evidence: TimelineEvidence, windows: list[tuple[float, Fingerprints]]
@@ -2638,6 +2666,7 @@ class RecognitionEngine:
                 seconds,
                 OBSERVED_LENGTH_TOLERANCE_SECONDS,
                 threshold,
+                OBSERVED_TAIL_LENGTH_TOLERANCE_SECONDS,
             )
         except Exception:
             self.logger.exception("Could not record an observed length (track %d)", track_id)
@@ -2741,6 +2770,10 @@ class RecognitionEngine:
                 await self._store_reference(passage, hashes, window_end, await self._holes(pcm))
                 if passage.position_lookups_left > 0 and self._is_current(passage):
                     await self._decide_position(passage, hashes, window_end)
+                if self._local_end_check_due(passage, window_end) and await self._check_end_locally(
+                    passage, hashes, window_end
+                ):
+                    return
             if self._duration_check_due(passage, window_end):
                 await self._check_duration(passage, pcm, window_end)
             elif self._speed_check_due(passage, window_end):
@@ -2982,6 +3015,23 @@ class RecognitionEngine:
             describe(old_metadata),
             passage.short_id,
         )
+        await self._close_needle_drop(
+            passage, new_id, metadata, new_start, "AudD (end check)", _track_length(metadata, hit)
+        )
+
+    async def _close_needle_drop(  # noqa: PLR0913, PLR0917 - one step of two end checks
+        self,
+        passage: Passage,
+        new_id: int,
+        metadata: dict[str, Any],
+        new_start: float,
+        via: str,
+        duration: Any,
+    ) -> None:
+        """Close this play at new_start, the next song's start: the doubted timecode was right."""
+        doubted = passage.doubted_start
+        if doubted is None:
+            return
         # the first timecode was right: this play started there
         passage.song_start_at, passage.song_start_exact = doubted, True
         passage.track_end_at = new_start
@@ -2997,12 +3047,132 @@ class RecognitionEngine:
             following,
             new_id,
             metadata,
-            via="AudD (end check)",
+            via=via,
             song_start_at=new_start - closed_at,
             song_start_exact=True,
-            duration=_track_length(metadata, hit),
+            duration=duration,
         )
         await self._settle(following)
+
+    def _local_end_check_due(self, passage: Passage, window_end: float) -> bool:
+        implied = passage.implied_end_at
+        return (
+            LOCAL_END_CHECK
+            and implied is not None
+            and passage.doubted_start is not None
+            and not passage.song_start_exact
+            and implied + LOCAL_END_CHECK_FROM_SECONDS
+            <= window_end
+            <= implied + LOCAL_END_CHECK_UNTIL_SECONDS
+            and self._is_current(passage)
+        )
+
+    async def _next_song_evidence(
+        self, evidence: TimelineEvidence, local: LocalLookup, old_id: int
+    ) -> tuple[Coherence | None, dict[str, Any] | None]:
+        """
+        Return the accepted evidence of another track than old_id, with its metadata.
+
+        This track's own plays may hold the next song's start too (a play whose end came late),
+        so the best single reference can be this track itself: the strongest other track counts.
+        """
+        candidate, metadata = local.best, local.metadata
+        if (
+            candidate is not None
+            and candidate.track_id != old_id
+            and candidate.best_votes >= STRONG_VOTES
+            and candidate.ratio >= STRONG_RATIO
+            and (candidate.moments is None or candidate.moments >= STRONG_MIN_MOMENTS)
+        ):
+            found = await self._run_blocking(evidence_best, evidence, candidate.track_id, 0, None)
+            return found, metadata
+        coherence: Coherence | None = None
+        for track_id in await self._run_blocking(
+            other_tracks, local.rows, old_id, LOCAL_END_CHECK_CANDIDATES
+        ):
+            found = await self._run_blocking(
+                evidence_best, evidence, track_id, COHERENT_ORDINARY_VOTES, COHERENT_LARGE_VOTES
+            )
+            if found is not None and (coherence is None or found.votes > coherence.votes):
+                coherence = found
+        if coherence is None or coherence.votes < COHERENT_VOTES:
+            return None, None
+        if coherence.lookups < COHERENT_LOOKUPS:
+            return None, None
+        return coherence, await self._run_blocking(self._db.track_metadata, coherence.track_id)
+
+    async def _check_end_locally(
+        self, passage: Passage, query: Fingerprints, window_end: float
+    ) -> bool:
+        """
+        Look for the next song where a distrusted AudD timecode said this one would end.
+
+        Two independent witnesses agree then: AudD's first timecode plus its length, and the
+        stored plays of the next song (its start in this passage). Return True if the play was
+        closed there; no AudD request is needed.
+        """
+        old_id, old_metadata, implied = passage.track_id, passage.metadata, passage.implied_end_at
+        if old_id is None or old_metadata is None or implied is None:
+            return False
+        if passage.end_evidence is None:
+            passage.end_evidence = TimelineEvidence(self.frame_seconds, self._timed)
+        evidence = passage.end_evidence
+        local = await self._run_blocking(self._db.lookup, query, passage.id)
+        if not self._is_current(passage) or passage.track_id != old_id:
+            return False
+        await self._run_blocking(
+            evidence_add,
+            evidence,
+            query,
+            local.rows,
+            window_end - SAMPLE_SECONDS,
+            True,  # noqa: FBT003 - a new lookup
+            self._divisor(window_end) < DENSITY_DIVISOR,
+        )
+        if not self._is_current(passage) or passage.track_id != old_id:
+            return False
+        coherence, metadata = await self._next_song_evidence(evidence, local, old_id)
+        if (
+            not self._is_current(passage)
+            or passage.track_id != old_id
+            or coherence is None
+            or metadata is None
+        ):
+            return False
+        new_start, _ = _local_song_start(metadata, coherence)
+        if (
+            new_start is None
+            or not 0 < new_start < window_end
+            or abs(new_start - implied) > NEEDLE_DROP_END_TOLERANCE_SECONDS
+        ):
+            self.logger.info(
+                "Local end check: %s plays here, but from %s, not near the end AudD's first "
+                "timecode implied (%.0fs) (passage %s)",
+                describe(metadata),
+                "?" if new_start is None else f"{new_start:.0f}s",
+                implied,
+                passage.short_id,
+            )
+            return False
+        self.logger.info(
+            "Recognized %s locally from %.0fs (%d votes), where AudD's first timecode said %s "
+            "would end (%.0fs): a needle drop, no AudD needed (passage %s)",
+            describe(metadata),
+            new_start,
+            coherence.votes,
+            describe(old_metadata),
+            implied,
+            passage.short_id,
+        )
+        await self._close_needle_drop(
+            passage,
+            coherence.track_id,
+            metadata,
+            new_start,
+            "local (end check)",
+            _track_length(metadata),
+        )
+        return True
 
     async def _check_title(self, passage: Passage, pcm: bytes, window_end: float) -> None:
         """Ask AudD once more about a title that came with an implausible timecode."""
