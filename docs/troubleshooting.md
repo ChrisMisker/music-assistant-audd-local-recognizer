@@ -27,6 +27,11 @@ The provider logs what it does and why at INFO level, in the Music Assistant log
 | `AudD: no match: …` | AudD found nothing; the reason follows (e.g. `no result`, `error 300`). |
 | `AudD sample has … stream hole(s)` | The stream had many short dropouts: the provider waits once for a cleaner sample (or sends it anyway). |
 | `Asking AudD whether … has ended` | After a needle drop, AudD's position said the track has ended: AudD is asked once more (up to 3 tries). |
+| `AudD names … from …s: … was a needle drop and ended there` | That check found the next track: the track change is made where it began. |
+| `Recognized … locally from …s, where AudD's first timecode said … would end` | The same check, done locally: the next track was recognized at the end AudD's position implied, without asking AudD (from 1.0). |
+| `Local end check: … plays here, but from …s, not near the end …` | A known track was found after the implied end, but at a position that does not fit a needle drop: ignored. |
+| `The gap at …s fits the end AudD's timecode implied` | After a needle drop, the silence came where AudD's position said the track would end: the position was right and is stored. |
+| `Track …: observed length …s noted` / `… adopted` | A track's length was measured on your record; once two measurements agree it replaces AudD's length (needed on records without silence between tracks). |
 | `Event loop stalled … ms` | Only with input recording or debug logging on: Music Assistant's main loop was late; the line names what the provider was doing. Stalls during the silence between tracks are harmless. |
 | `Speed calibration: AudD missed at …; trying the same sample at up to N other speeds` | The source is not calibrated yet: the same sample goes to AudD at other speeds (once). |
 | `Speed calibration: AudD named … from -2.00% to -1.00%: estimate -1.50%` | The speed AudD needs for this turntable was found; it is stored and used from now on. |

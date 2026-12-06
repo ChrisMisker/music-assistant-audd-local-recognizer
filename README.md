@@ -7,13 +7,11 @@ recognized **locally**, without any external service.
 
 > **AudD discovers. Local fingerprints remember. Music Assistant displays.**
 
-> **Status: beta** (from 0.12). It does everything it is meant to do and is tested end to end on
-> real vinyl, but so far mostly on one setup; it has known limitations (see below). Feedback is
-> welcome.
+> **Status: stable** (from 1.0). Tested end to end on many hours of real vinyl: new and known
+> records, live and gapless sides, needle drops, Wi-Fi dropouts and restarts. It has known
+> limitations (see below). Feedback is welcome.
 >
-> **It requires Music Assistant 2.11 beta (2.11.0b10 or later) or Nightly.** The live-source
-> analysis it depends on is not in a stable release yet. Developed and tested on Nightly; the beta
-> contains the same feature. It will work on stable once Music Assistant ships it there.
+> **It requires Music Assistant 2.11 or later.**
 
 ## Why this recognizer
 
@@ -37,6 +35,17 @@ recognized **locally**, without any external service.
   records are named within seconds.
 
 ## What's new
+
+**1.0.0** (unreleased)
+- **Stable**, for Music Assistant 2.11 or later. No database upgrade: everything learned is kept.
+- **Live records:** the position in the song is found more often (AudD gets up to 5 tries, was 2),
+  and a length measured on your record is adopted sooner, so the next title on a live side comes
+  on time.
+- **Needle drops:** a doubted position is kept when the track ends where it said, and after a
+  needle drop into a new track the next, known track is recognized locally at the change.
+- **Measured lengths are compared fairly** with the learned silence threshold (lengths measured
+  before 1.0 are not reused, so a gapless side may need one or two plays to be on time again).
+- **New button: Forget the learned speed** (advanced), to calibrate the AudD speed from scratch.
 
 **0.12.0** (2026-12-05)
 - **Automatic speed calibration:** AudD finds your music without setting a speed correction. The
@@ -67,17 +76,6 @@ recognized **locally**, without any external service.
 - Fixed: a quick early match could name the wrong track (seen once); it now needs evidence from
   more than one moment of sound. Same database format as 0.10, no upgrade.
 
-**0.10.0** (2026-11-26)
-- **No more hiccups in the music caused by the recognizer:** it does far less work on Music
-  Assistant's main loop, so the live input no longer gets short gaps of silence.
-- **Fewer wrong titles** (7 in 318 known tracks before, 0 in the same replays now), and a
-  **Wi-Fi drop of up to about a minute no longer ends the track**.
-- **Needle drops on gapless records** and titles with an implausible position are checked once
-  more with AudD (within the usual limit of 20 requests per track).
-- Every setting has a help text; a source that does not allow analysis is greyed out.
-- ⚠️ The database is upgraded on the first start; **going back to 0.9 afterwards starts with an
-  empty database** (the old file is kept). See the [CHANGELOG](CHANGELOG.md).
-
 All changes: [CHANGELOG.md](CHANGELOG.md) and the
 [GitHub releases](https://github.com/ChrisMisker/music-assistant-audd-local-recognizer/releases).
 
@@ -99,8 +97,7 @@ title shows (usually one AudD request). After that, tracks are recognized locall
 
 ## Requirements
 
-- **Music Assistant 2.11 beta (2.11.0b10 or later) or Nightly.** Analysing live audio sources is
-  not in a stable release yet.
+- **Music Assistant 2.11 or later.**
 - A **live audio source that allows audio analysis**, for example the line-in of a *Sendspin*
   device or *VBAN Receiver*.
 - An **AudD API token** to identify music that hasn't been learned yet. AudD is a paid service
@@ -118,7 +115,7 @@ Music Assistant installation:
 1. In Music Assistant, open **Settings → Marketplace**.
 2. Open the **⋮** menu (top right) and **enable the community catalog** (you need the admin role).
 3. Go to the **Audio analysis** tab, find **Audio Recognizer: AudD + Local Fingerprints** (marked
-   *Community* and *Beta*) and choose **Add**.
+   *Community*) and choose **Add**.
 4. In the provider's settings, choose your turntable input under **Audio sources to recognize**
    (a source that does not allow audio analysis is greyed out: turn that on in the source's own
    settings first) and enter your **AudD API token**.
@@ -142,7 +139,7 @@ Updates of the provider come through the Marketplace as well.
   known track whose length is not stored yet (for example one learned before version 0.9) gets
   **one** AudD request (one ~12-second sample), and from 0.11 a known track whose position in the
   song is not known (for example an old play of a live record, or after you dropped the needle in
-  the middle of it) gets one too, so the provider knows where it ends. From 0.13, when AudD misses
+  the middle of it) gets one too, so the provider knows where it ends. From 1.0, when AudD misses
   that position sample (common on live records), it is tried up to 5 times while the track plays
   (was 2), and again on a later play until AudD has answered once. After that, no audio of it is
   sent anywhere.
@@ -151,7 +148,7 @@ Updates of the provider come through the Marketplace as well.
   speed AudD needs for your turntable. This happens once per source. When AudD then misses 3
   tracks in a row, the next track that is recognized locally is sent once more to check the
   speed, and only if AudD no longer names it is the speed searched again on that track (at most
-  twice a day). Also on request: *Check the learned speed again* in the settings, or *Forget the learned speed* (from 0.13) to start from scratch. The learned speed is
+  twice a day). Also on request: *Check the learned speed again* in the settings, or *Forget the learned speed* (from 1.0) to start from scratch. The learned speed is
   stored on your server, in `speed_calibration.json` in the provider's data folder.
 - **Silence detection** (from 0.12): the noise level measured in the gaps between tracks (a few
   numbers per source, no audio) is stored in `noise_floor.json` in the provider's data folder.

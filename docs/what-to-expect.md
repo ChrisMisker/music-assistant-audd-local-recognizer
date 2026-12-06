@@ -2,13 +2,14 @@
 
 Recognition is not instant: the provider needs to hear a piece of each track first. Measured on
 a real turntable (November 2026, version 0.9, about 20 sides of 9 records, AudD speed correction
-set for that turntable; the rows for known tracks updated for 0.11, November-December 2026):
+set for that turntable; updated for 1.0 with test sessions of December 2026, with the automatic
+speed calibration):
 
 | Situation | Title appears after | AudD requests |
 |---|---|---|
-| **A track you have never played** (identified by AudD) | usually **27–33 seconds**; on some records 1–2.5 minutes | usually 1; on some records 2–5 |
-| **A track you have played before** (recognized locally) | often **4–8 seconds**, usually within **20 seconds** (e.g. 9 of 9 tracks of one side after 4–8 s; a live side 4 of 4 after 8–12 s) | 0 |
-| **The needle dropped in the middle of a known track** | 13–25 seconds; the position in the song up to about 10 seconds later | 0 (once 1, when the position stays uncertain; up to 5 when AudD misses it) |
+| **A track you have never played** (identified by AudD) | usually **24–33 seconds**; on some records 1–2.5 minutes (e.g. a new double LP, two sides: 5 of 7 new tracks after 24 s, 2 after about a minute) | usually 1; on some records 2–5 |
+| **A track you have played before** (recognized locally) | often **4–8 seconds**, usually within **20 seconds** (e.g. 100 minutes of one LP, four sides: every track after 4–19 s, no AudD request; another LP, two sides of about 20 tracks: all after 4–19 s, 1 request) | 0 |
+| **The needle dropped in the middle of a known track** | 8–25 seconds; the position in the song up to about 10 seconds later | 0 (once 1, when the position stays uncertain; up to 5 when AudD misses it) |
 | **A track AudD doesn't identify** | not shown; the provider keeps trying sparingly | up to 20 per track |
 
 **Honest notes:** AudD knows some recordings only in parts (in one test only 2 of 11 stretches of

@@ -8,7 +8,8 @@ with your new equipment, and older plays are replaced over time automatically. A
 switch costs some extra AudD requests, once per track.
 
 **I play a different pressing of the same album.** Same as above: the same recording is usually
-recognized; otherwise it is identified via AudD once and learned.
+recognized; otherwise it is identified via AudD once and learned. A compilation with another
+mastering of the same song can be recognized more slowly (see [Limitations](limitations.md)).
 
 **AudD doesn't recognize many of my tracks, even well-known ones.** Usually your turntable's
 speed: AudD accepts a sample only within about 1 % of the speed of the recording it knows, while
@@ -31,7 +32,7 @@ that search finds, as with an identification (from 0.12). An obscure record or o
 gets there within a few tracks, because every AudD hit moves it further.
 
 To start the calibration completely from scratch instead, press *Forget the learned speed* (advanced,
-from 0.13): the next track recognized locally gets a new search at other speeds (usually about 10 requests);
+from 1.0): the next track recognized locally gets a new search at other speeds (usually about 10 requests);
 because AudD knows that track, a wrong answer cannot set the speed.
 
 If AudD still misses most tracks after calibrating, or you want to skip the calibration

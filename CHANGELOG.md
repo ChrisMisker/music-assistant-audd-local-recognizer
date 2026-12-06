@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.13.0 (unreleased)
+## 1.0.0 (unreleased)
+
+The first stable release, for the first stable Music Assistant that can analyse live audio
+sources. After 0.12 the work went into what still went wrong on real records: live albums,
+needle drops and track lengths. Tested on many hours of vinyl (new and known records, live and
+gapless sides, needle drops, lifted needles, Wi-Fi dropouts, player switches, restarts).
+
+### ⚠️ Worth knowing
+
+- **Requires Music Assistant 2.11 or later.** The provider is now marked **stable** instead of
+  beta.
+- **No database upgrade:** your learned fingerprints are kept as they are, and going back to
+  0.12 still works.
+- **Lengths measured before this version are not compared with new ones** (see *Measured track
+  lengths* below): on records without silence between tracks, a track change can be late once
+  more on the next play of a side, until each track's length has been measured twice again.
 
 ### Improved
 
@@ -18,6 +33,16 @@
   before and after 0.12 did not agree and were not adopted. Each measured length now remembers
   the threshold it was measured at, and only lengths measured at about the same threshold are
   compared. The first new measurement of a track therefore never pairs with an old one.
+- **Live records: a measured length is adopted sooner.** On a record without silence between
+  tracks, a track's end is measured where the next song turns out to start, somewhere in the
+  applause; two such measurements of the same track now count as the same length within 6
+  seconds (was 3). In our test a live track measured 330 and 334 seconds, against 396 from AudD
+  (another concert), and the next title came a minute late at every play; it now changes on time.
+- **A needle drop into a new track no longer delays the next, known one.** When AudD identifies
+  a track you dropped the needle into, its position says where the track will end. The provider
+  now also listens at that moment itself: when it recognizes the next track there (one it has
+  learned before), the track change is made without asking AudD again. When AudD missed that
+  check, the next title could come about a minute late.
 
 ### New
 
