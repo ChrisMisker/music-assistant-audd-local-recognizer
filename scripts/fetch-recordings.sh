@@ -165,18 +165,28 @@ index_add() {
     printf '%s %s %s\n' "$1" "$(stat -f %z "$2")" "${2#"$BASE"/}" >>"$INDEX"
 }
 dedupe_db() {
-  local file="$1" sha size rel other candidate
+  # No `cmd && action` as the last command of a loop body: under set -e + pipefail a false test
+  # there ended the whole script (2026-12-07).
+  local file="$1" sha size rel other="" candidate candidate_sha
   sha="$(local_sha "$file")"
   size="$(stat -f %z "$file")"
-  other="$(awk -v s="$sha" -v z="$size" '$1 == s && $2 == z { print $3 }' "$INDEX" | while read -r rel; do
-    [[ -f "$BASE/$rel" && "$BASE/$rel" != "$file" ]] && { echo "$BASE/$rel"; break; }
-  done)"
+  while read -r rel; do
+    if [[ -f "$BASE/$rel" && "$BASE/$rel" != "$file" ]]; then
+      other="$BASE/$rel"
+      break
+    fi
+  done < <(awk -v s="$sha" -v z="$size" '$1 == s && $2 == z { print $3 }' "$INDEX")
   if [[ -z "$other" ]]; then  # same-size files the index does not know yet
     while IFS= read -r candidate; do
-      [[ "$candidate" == "$file" ]] && continue
-      grep -qF " ${candidate#"$BASE"/}" "$INDEX" && continue
-      index_add "$(local_sha "$candidate")" "$candidate"
-      if [[ "$(tail -1 "$INDEX" | cut -d' ' -f1)" == "$sha" ]]; then other="$candidate"; break; fi
+      if [[ "$candidate" == "$file" ]] || grep -qF " ${candidate#"$BASE"/}" "$INDEX"; then
+        continue
+      fi
+      candidate_sha="$(local_sha "$candidate")"
+      index_add "$candidate_sha" "$candidate"
+      if [[ "$candidate_sha" == "$sha" ]]; then
+        other="$candidate"
+        break
+      fi
     done < <(find "$BASE" -name '*.sqlite3' -type f -size "${size}c" 2>/dev/null)
   fi
   if [[ -n "$other" ]] && cmp -s "$other" "$file" && cp -c -p "$other" "$file.clone" 2>/dev/null; then
@@ -188,7 +198,7 @@ dedupe_db() {
 }
 log "Storing database copies that match earlier ones only once (APFS clones)"
 for db in "$DEST"/*.sqlite3; do
-  [[ -e "$db" ]] && dedupe_db "$db"
+  if [[ -e "$db" ]]; then dedupe_db "$db"; fi
 done
 
 segments="$(find "$DEST" \( -name '*.wav' -o -name '*.flac' \) | wc -l | tr -d ' ')"
