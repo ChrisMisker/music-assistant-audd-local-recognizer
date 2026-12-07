@@ -12,6 +12,7 @@
 # Every file is checked against a SHA-256 taken on the host and fetched again if it differs
 # (up to 3 times). --delete removes exactly the copied files on the HA host afterwards, and only
 # when every file arrived intact (never the live database).
+# Database copies identical to earlier fetched ones are stored as APFS clones (on disk once).
 # Replay them offline: uv run python scripts/replay_recording.py <folder> --report --oracle
 
 source "$(dirname "$0")/_common.sh"
@@ -24,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     --delete) DELETE=1 ;;
     --wav) KEEP_WAV=1 ;;
     --idle-minutes) shift; IDLE_MINUTES="${1:-}" ;;
-    -h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
   shift
@@ -150,6 +151,45 @@ if [[ $KEEP_WAV == 0 ]]; then
     fi
   done
 fi
+
+# A database copy is often byte-identical to one fetched before (the host shares one copy between
+# sessions, and the snapshot after a session is the next recording's start copy). Store such a
+# copy as an APFS clone of the earlier file: same file, its content on disk only once. The index
+# $BASE/.db-sha256 ("sha256 size path" per line) is extended as files are hashed; files of the same
+# size that it lacks are hashed once when needed. Without clone support (not APFS) cp -c fails and
+# the plain copy is kept.
+INDEX="$BASE/.db-sha256"
+touch "$INDEX"
+index_add() {
+  grep -qF " ${2#"$BASE"/}" "$INDEX" ||
+    printf '%s %s %s\n' "$1" "$(stat -f %z "$2")" "${2#"$BASE"/}" >>"$INDEX"
+}
+dedupe_db() {
+  local file="$1" sha size rel other candidate
+  sha="$(local_sha "$file")"
+  size="$(stat -f %z "$file")"
+  other="$(awk -v s="$sha" -v z="$size" '$1 == s && $2 == z { print $3 }' "$INDEX" | while read -r rel; do
+    [[ -f "$BASE/$rel" && "$BASE/$rel" != "$file" ]] && { echo "$BASE/$rel"; break; }
+  done)"
+  if [[ -z "$other" ]]; then  # same-size files the index does not know yet
+    while IFS= read -r candidate; do
+      [[ "$candidate" == "$file" ]] && continue
+      grep -qF " ${candidate#"$BASE"/}" "$INDEX" && continue
+      index_add "$(local_sha "$candidate")" "$candidate"
+      if [[ "$(tail -1 "$INDEX" | cut -d' ' -f1)" == "$sha" ]]; then other="$candidate"; break; fi
+    done < <(find "$BASE" -name '*.sqlite3' -type f -size "${size}c" 2>/dev/null)
+  fi
+  if [[ -n "$other" ]] && cmp -s "$other" "$file" && cp -c -p "$other" "$file.clone" 2>/dev/null; then
+    mv -f "$file.clone" "$file"
+    echo "  $(basename "$file") = ${other#"$BASE"/} (stored once)"
+  fi
+  rm -f "$file.clone"
+  index_add "$sha" "$file"
+}
+log "Storing database copies that match earlier ones only once (APFS clones)"
+for db in "$DEST"/*.sqlite3; do
+  [[ -e "$db" ]] && dedupe_db "$db"
+done
 
 segments="$(find "$DEST" \( -name '*.wav' -o -name '*.flac' \) | wc -l | tr -d ' ')"
 sessions="$(find "$DEST" -name '*_01.*' \( -name '*.wav' -o -name '*.flac' \) | wc -l | tr -d ' ')"
