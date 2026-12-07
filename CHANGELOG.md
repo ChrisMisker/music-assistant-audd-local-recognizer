@@ -1,16 +1,15 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 0.13.0 (unreleased)
 
-The first stable release, for the first stable Music Assistant that can analyse live audio
-sources. After 0.12 the work went into what still went wrong on real records: live albums,
+After 0.12 the work went into what still went wrong on real records: live albums,
 needle drops and track lengths. Tested on many hours of vinyl (new and known records, live and
 gapless sides, needle drops, lifted needles, Wi-Fi dropouts, player switches, restarts).
 
 ### ⚠️ Worth knowing
 
-- **Requires Music Assistant 2.11 or later.** The provider is now marked **stable** instead of
-  beta.
+- **Requires Music Assistant 2.11 or later** (until 2.11.0 is out: the 2.11 beta or Nightly). The
+  provider stays **beta** until other users have run it for a while; 1.0 follows then.
 - **No database upgrade:** your learned fingerprints are kept as they are, and going back to
   0.12 still works.
 - **Lengths measured before this version are not compared with new ones** (see *Measured track

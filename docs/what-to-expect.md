@@ -2,7 +2,7 @@
 
 Recognition is not instant: the provider needs to hear a piece of each track first. Measured on
 a real turntable (November 2026, version 0.9, about 20 sides of 9 records, AudD speed correction
-set for that turntable; updated for 1.0 with test sessions of December 2026, with the automatic
+set for that turntable; updated for 0.13 with test sessions of December 2026, with the automatic
 speed calibration):
 
 | Situation | Title appears after | AudD requests |

@@ -29,9 +29,9 @@ How many requests to expect:
 - **Occasionally one extra request after AudD identified a track:** when AudD's position in the
   song looks implausible (the title is checked once more), or says the track you dropped the
   needle into has already ended (AudD is asked at that moment, up to 3 tries, so the next track
-  is named; from 1.0 not needed when the provider recognizes the next track locally first). These count within the 20 per track. A known track without a stored length, or
+  is named; from 0.13 not needed when the provider recognizes the next track locally first). These count within the 20 per track. A known track without a stored length, or
   whose position in the song is not known yet, gets one request, once, to learn it; for the
-  position, up to 5 tries when AudD misses (from 1.0; AudD often misses live recordings).
+  position, up to 5 tries when AudD misses (from 0.13; AudD often misses live recordings).
 - Requests stop as soon as the track is identified (apart from the checks above). There are never two requests within 30
   seconds of each other. After an AudD or network error the provider pauses (1 minute, doubling
   up to 15 minutes).

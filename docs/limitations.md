@@ -9,7 +9,7 @@ These are known and documented on purpose. Some are being worked on.
   When the next track is recognized, the provider corrects where the previous one really ended,
   and lengths measured on your record replace AudD's. From 0.12, when a track plays on past the
 length AudD reported (AudD's length was another edit's), that length is replaced or no longer
-used, so the false track change does not come back at every play. From 1.0, after a needle drop into a
+used, so the false track change does not come back at every play. From 0.13, after a needle drop into a
   new track, the next track is recognized locally at the change when it has been learned before. Limits: until a track's length is measured,
   a few seconds of the next track can be learned under the previous name; real DJ mixes and long
   crossfades are not handled.
@@ -18,7 +18,7 @@ used, so the false track change does not come back at every play. From 1.0, afte
   record, after a needle drop or when you start in the middle of a track, the next title can then
   come up to a few minutes late. It gets better every time you play the record: the provider
   measures the real lengths on your record and, from 0.11, asks AudD once where a track is when it
-  doesn't know (from 1.0 up to 5 tries when AudD misses; and a position the provider doubted is
+  doesn't know (from 0.13 up to 5 tries when AudD misses; and a position the provider doubted is
   kept when the track ends exactly where that position said). The real solution comes with version 2, which will use your record's own track
   list (Discogs) and so know the lengths on your pressing.
 - **One long track** (for example a 20-minute classical piece) works: it is recognized once and
