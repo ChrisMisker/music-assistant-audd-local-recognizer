@@ -164,7 +164,10 @@ def _same_track(folder: Path) -> Any:
         return track_key({"artist": artist, "title": title or artist})
 
     canonical: dict[str, str] = {}
-    snapshot = folder / "fingerprints.sqlite3"
+    # The newest database snapshot of all recordings: aliases only grow (a rename or merge keeps the
+    # old name as one), and older folders keep no snapshot of their own (cleanup, 2026-12-07).
+    snapshots = sorted(folder.parent.glob("[0-9]*-[0-9]*/fingerprints.sqlite3"))
+    snapshot = snapshots[-1] if snapshots else folder / "fingerprints.sqlite3"
     if snapshot.exists():
         with sqlite3.connect(f"file:{snapshot}?immutable=1", uri=True) as db:
             for (meta,) in db.execute("SELECT metadata_json FROM tracks"):
