@@ -1,0 +1,73 @@
+# Hardware: getting your turntable into Music Assistant
+
+The provider listens to a **live audio source** in Music Assistant. It needs no hardware of its
+own, but your turntable (or CD player, tape deck, ...) has to reach Music Assistant as such a
+source, and the source has to **allow audio analysis** (an option in the source's own settings;
+on by default for the sources below).
+
+Music Assistant offers two kinds of live sources that can be analysed:
+
+- **Sendspin line-in**: a Sendspin device with an audio input streams it to Music Assistant.
+  Most of the options below are this kind.
+- **VBAN Receiver**: audio sent over the network with the VBAN protocol, for example from a
+  computer.
+
+The provider itself runs inside Music Assistant, on whatever Music Assistant runs on; it is
+developed and tested on a Home Assistant Blue (ODROID-N2+), so a small machine is enough.
+
+## Options
+
+### A USB turntable on an ESP32-S3 (what the developer uses)
+
+Many turntables have a **USB output** (a built-in USB sound card). An ESP32-S3 board with USB
+host support, running [ESPHome](https://esphome.io) with its
+[`usb_audio`](https://esphome.io/components/microphone/usb_audio/) and
+[Sendspin](https://esphome.io/components/sendspin/) components, turns that USB output into a
+Sendspin line-in over Wi-Fi.
+
+- Developed and tested with a **Freenove ESP32-S3** board and a **Lenco LS-50WD V2** USB turntable.
+- Any ESP32-S2, ESP32-S3 or ESP32-P4 board with USB OTG host should work; a board with PSRAM is
+  recommended.
+- **Input level:** many USB turntables and cheap USB audio interfaces start with a high input
+  gain (+10 dB or more), which clips loud passages inside the device before ESPHome receives a
+  single sample. [esphome-usb-audio-gain](https://github.com/ChrisMisker/esphome-usb-audio-gain)
+  is a drop-in replacement for ESPHome's `usb_audio` that sets the device's own capture gain
+  (fixed, or adjustable from Home Assistant), so the signal is not clipped in the first place.
+- Give the board a good Wi-Fi signal: a weak link shows up as short dropouts in the stream (see
+  [What to expect](what-to-expect.md)).
+
+### A ready-made line-in device: Apollo CAST PRO-1
+
+The [Apollo Automation CAST PRO-1](https://apolloautomation.com) is an ESP32-S3 device running
+ESPHome with a **3.5 mm line input** that appears in Music Assistant as a Sendspin source. Connect
+the turntable's line output (or a phono preamp's output) to it. The developer used one before
+switching to the USB setup above.
+
+- A turntable **without a built-in preamp** needs a phono preamp in between.
+- Per the vendor, while the line-in streams the device itself outputs audio only optically.
+
+### A computer with a line-in: VBAN
+
+A computer with an audio input (or a USB audio interface) can send that input to Music Assistant
+with VBAN, for example with [Voicemeeter](https://vb-audio.com/Voicemeeter/) on Windows. Add the
+*VBAN Receiver* provider in Music Assistant and select its source in this provider's settings.
+Not tested by the developer.
+
+### Other ESPHome devices with an audio input
+
+Any ESPHome device that can stream an audio input as a Sendspin source should work, for example
+an ESP32 with an I2S ADC board for an analog line input. Not tested by the developer; check the
+[ESPHome Sendspin documentation](https://esphome.io/components/sendspin/) for what is supported.
+
+## Tips
+
+- **Line level, not phono level.** The input needs line level: a turntable with a built-in
+  preamp, or a phono preamp in between. A phono signal straight into a line input is far too
+  quiet.
+- **No clipping.** A clipped signal still gets recognized, but less reliably; set the input level
+  so loud passages stay below full scale.
+- **One player change restarts the session.** The sample rate follows the player you listen on;
+  switching players starts a new analysis session. That is normal: the track is recognized again
+  within seconds.
+- Tested hardware is listed above; reports of other devices that work (or don't) are welcome in
+  the [issues](https://github.com/ChrisMisker/music-assistant-audd-local-recognizer/issues).

@@ -99,7 +99,8 @@ title shows (usually one AudD request). After that, tracks are recognized locall
 
 - **Music Assistant 2.11 or later** (until 2.11.0 is out: the 2.11 beta or Nightly).
 - A **live audio source that allows audio analysis**, for example the line-in of a *Sendspin*
-  device or *VBAN Receiver*.
+  device or *VBAN Receiver*. Hardware suggestions (a USB turntable on an ESP32-S3, the Apollo
+  CAST PRO-1, VBAN from a computer): [Hardware](docs/hardware.md).
 - An **AudD API token** to identify music that hasn't been learned yet. AudD is a paid service
   with a **free trial** (300 requests in 14 days, no credit card); after that the smallest plan is
   $5/month for 1,000 requests. Get a token at [dashboard.audd.io](https://dashboard.audd.io).
@@ -174,6 +175,7 @@ and removing the provider deletes it. Details: [Disk space](docs/disk-space.md).
 
 ## More documentation
 
+- [Hardware: getting your turntable into Music Assistant](docs/hardware.md)
 - [What to expect and tips for the best results](docs/what-to-expect.md)
 - [AudD: costs and how many requests to expect](docs/audd.md)
 - [Settings](docs/settings.md)
