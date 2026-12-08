@@ -25,7 +25,9 @@ host support, running [ESPHome](https://esphome.io) with its
 [Sendspin](https://esphome.io/components/sendspin/) components, turns that USB output into a
 Sendspin line-in over Wi-Fi.
 
-- Developed and tested with a [Freenove ESP32-S3 board (FNK0099)](https://store.freenove.com/products/fnk0099) and a **Lenco LS-50WD V2** USB turntable.
+- Developed and tested with a [Freenove ESP32-S3 development board (FNK0099)](https://store.freenove.com/products/fnk0099)
+  (ESP32-S3-WROOM-1 with PSRAM; two USB-C ports: the USB-OTG one takes the turntable's USB cable)
+  and a **Lenco LS-50WD V2** USB turntable.
 - Any ESP32-S2, ESP32-S3 or ESP32-P4 board with USB OTG host should work; a board with PSRAM is
   recommended.
 - **Input level:** many USB turntables and cheap USB audio interfaces start with a high input
