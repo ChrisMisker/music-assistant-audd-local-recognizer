@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (unreleased)
+## 0.13.0 (2026-12-10)
 
 After 0.12 the work went into what still went wrong on real records: live albums,
 needle drops and track lengths. Tested on many hours of vinyl (new and known records, live and
@@ -50,6 +50,9 @@ gapless sides, needle drops, lifted needles, Wi-Fi dropouts, player switches, re
   at other speeds at once (usually about 10, at most about 25 AudD requests per source); because
   AudD knows that track, only the right answer can set the speed. *Check the learned speed
   again* remains the gentler choice: it keeps a speed that still works.
+- **Hardware guide** ([docs/hardware.md](docs/hardware.md)): ways to get a turntable into Music
+  Assistant (a USB turntable on an ESP32-S3 board, the Apollo CAST PRO-1, VBAN from a computer),
+  with the setup we test on and tips for the input level.
 
 ## 0.12.0 (2026-12-05)
 

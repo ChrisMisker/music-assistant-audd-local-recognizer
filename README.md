@@ -36,7 +36,7 @@ recognized **locally**, without any external service.
 
 ## What's new
 
-**0.13.0** (unreleased)
+**0.13.0** (2026-12-10)
 - For Music Assistant 2.11 or later. No database upgrade: everything learned is kept.
 - **Live records:** the position in the song is found more often (AudD gets up to 5 tries, was 2),
   and a length measured on your record is adopted sooner, so the next title on a live side comes
@@ -46,6 +46,7 @@ recognized **locally**, without any external service.
 - **Measured lengths are compared fairly** with the learned silence threshold (lengths measured
   before 0.13 are not reused, so a gapless side may need one or two plays to be on time again).
 - **New button: Forget the learned speed** (advanced), to calibrate the AudD speed from scratch.
+- **New: a hardware guide** for getting your turntable into Music Assistant: [Hardware](docs/hardware.md).
 
 **0.12.0** (2026-12-05)
 - **Automatic speed calibration:** AudD finds your music without setting a speed correction. The
