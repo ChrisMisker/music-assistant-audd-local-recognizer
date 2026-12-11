@@ -1,9 +1,13 @@
 {
   "manifest": {
     "name": "Audioherkenning: AudD + lokale fingerprints",
-    "description": "Herkent muziek op live audiobronnen zoals een platenspeler. Toont titel, artiest, album, hoes en de lengte en positie in het nummer. Privacyvriendelijk en licht, ook op eenvoudige hardware: nummers die je eerder hebt gedraaid worden lokaal herkend aan de hand van fingerprints die de provider leert, zonder audio te versturen. Nieuwe nummers worden geïdentificeerd door een kort fragment naar de officiële API van AudD te sturen (een betaalde dienst met een gratis proefperiode; API-token nodig). Een bekend nummer waarvan de lengte of de positie in het nummer nog niet bekend is, gaat naar AudD om die te leren: één keer per nummer, met een paar extra pogingen als AudD het mist."
+    "description": "Vervangen door Vinyl Recognizer (installeer die via de Marketplace). Herkent muziek op live audiobronnen zoals een platenspeler. Toont titel, artiest, album, hoes en de lengte en positie in het nummer. Privacyvriendelijk en licht, ook op eenvoudige hardware: nummers die je eerder hebt gedraaid worden lokaal herkend aan de hand van fingerprints die de provider leert, zonder audio te versturen. Nieuwe nummers worden geïdentificeerd door een kort fragment naar de officiële API van AudD te sturen (een betaalde dienst met een gratis proefperiode; API-token nodig). Een bekend nummer waarvan de lengte of de positie in het nummer nog niet bekend is, gaat naar AudD om die te leren: één keer per nummer, met een paar extra pogingen als AudD het mist."
   },
   "config_entries": {
+    "replaced_by_vinyl_recognizer": {
+      "label": "Audio Recognizer is vervangen door Vinyl Recognizer: gratis met Shazam (een onofficiële API) of met AudD zoals nu, je Discogs-collectie, en een pagina met wat je hebt gedraaid. Installeer Vinyl Recognizer via de Marketplace en verwijder daarna deze provider: met beide op één bron melden ze allebei wat er speelt. Deze provider blijft werken, maar krijgt geen updates meer. Meer: https://github.com/ChrisMisker/music-assistant-vinyl-recognizer",
+      "description": "Vinyl Recognizer is de nieuwe versie van deze provider."
+    },
     "audd_api_token": {
       "label": "AudD API-token",
       "description": "Nodig om muziek te herkennen die de provider nog niet heeft geleerd. Zonder token worden alleen eerder geleerde nummers (lokaal) herkend. AudD is een betaalde dienst met een gratis proefperiode; een token krijg je op https://dashboard.audd.io"

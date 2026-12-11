@@ -70,7 +70,17 @@ if TYPE_CHECKING:
     from music_assistant.mass import MusicAssistant
     from music_assistant.models.audio_analysis import AudioAnalysisData
 
-VERSION = "0.13.0"
+VERSION = "0.13.1"
+
+# 0.13.1, the last release (2026-12): this provider is replaced by Vinyl Recognizer
+REPLACED_MESSAGE = (
+    "Audio Recognizer is replaced by Vinyl Recognizer: free with Shazam (an unofficial API) or "
+    "with AudD as before, your Discogs collection, and a page of what you played. Install "
+    "Vinyl Recognizer from the "
+    "Marketplace, then remove this provider: both on one source would both report what is "
+    "playing. This provider keeps working but gets no more updates. More: "
+    "https://github.com/ChrisMisker/music-assistant-vinyl-recognizer"
+)
 STORAGE_SUBDIR = "audd_local_recognizer"
 DEBUG_SUBDIR = "debug"
 RECORDINGS_SUBDIR = "recordings"
@@ -87,6 +97,7 @@ STALL_STACKS_FLAG = "stall_stacks"
 
 CONF_ALL_AUDIO_SOURCES = "all_audio_sources"
 CONF_AUDIO_SOURCES = "audio_sources"
+CONF_REPLACED = "replaced_by_vinyl_recognizer"
 CONF_AUDD_API_TOKEN = "audd_api_token"  # noqa: S105 - the name of a setting, not a secret
 CONF_SILENCE_DBFS = "silence_threshold_dbfs"
 CONF_RESUME_DBFS = "resume_threshold_dbfs"
@@ -217,6 +228,7 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
             self._save_snapshot_soon()
         else:
             await asyncio.to_thread(self._snapshots.remove)
+        self.logger.warning(REPLACED_MESSAGE)
         stats = await asyncio.to_thread(self._db.stats)
         self.logger.info(
             "AudD + Local Fingerprints v%s: db=%s tracks=%d references=%d landmarks=%d "
@@ -246,6 +258,13 @@ class AudDLocalRecognizerProvider(AudioAnalysisProvider):
         learned = await self._learned_speeds(source_options)
         floors = await self._learned_floors(source_options)
         return (
+            ConfigEntry(
+                key=CONF_REPLACED,
+                type=ConfigEntryType.ALERT,
+                required=False,
+                label=REPLACED_MESSAGE,
+                description="Vinyl Recognizer is the new version of this provider.",
+            ),
             ConfigEntry(
                 key=CONF_AUDD_API_TOKEN,
                 type=ConfigEntryType.SECURE_STRING,

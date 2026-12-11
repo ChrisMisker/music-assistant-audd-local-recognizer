@@ -1,5 +1,15 @@
 # Audio Recognizer: AudD + Local Fingerprints
 
+> [!IMPORTANT]
+> **Audio Recognizer is replaced by [Vinyl Recognizer](https://github.com/ChrisMisker/music-assistant-vinyl-recognizer).**
+> Vinyl Recognizer does everything this provider does, and more: free with Shazam (an unofficial
+> API) or with AudD as before, your Discogs collection for the names and cover of your own
+> pressing and the next track the moment it starts, and a page in Music Assistant with what you
+> played. Install it from the Marketplace, then remove Audio Recognizer (both on one source would
+> both report what is playing). What Audio Recognizer learned is not carried over: Vinyl
+> Recognizer learns your records again as you play them. Audio Recognizer keeps working, but gets
+> no more updates.
+
 A Music Assistant audio-analysis provider that recognizes the music playing on a **live audio
 source**, such as a turntable on a line-in, and shows the title, artist, album and artwork on
 your player. It learns your music as you play it, so records you have played before are
@@ -35,6 +45,10 @@ recognized **locally**, without any external service.
   records are named within seconds.
 
 ## What's new
+
+**0.13.1** (2026-12)
+- **The last release:** Audio Recognizer is replaced by Vinyl Recognizer (see the top of this
+  page). The provider's settings and its log say so; recognition works as before.
 
 **0.13.0** (2026-12-10)
 - For Music Assistant 2.11 or later. No database upgrade: everything learned is kept.

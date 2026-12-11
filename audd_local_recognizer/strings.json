@@ -1,9 +1,13 @@
 {
   "manifest": {
     "name": "Audio Recognizer: AudD + Local Fingerprints",
-    "description": "Recognizes music on live audio sources such as a turntable. Shows title, artist, album, artwork and the track's length and position. Private and lightweight, also on simple hardware: tracks you have played before are recognized locally from fingerprints it learns, without sending audio. New tracks are identified by sending a short sample to AudD's official API (a paid service with a free trial; API token required). A known track without a stored length or position is sent to AudD to learn it: once per track, with a few more tries if AudD misses."
+    "description": "Replaced by Vinyl Recognizer (install it from the Marketplace). Recognizes music on live audio sources such as a turntable. Shows title, artist, album, artwork and the track's length and position. Private and lightweight, also on simple hardware: tracks you have played before are recognized locally from fingerprints it learns, without sending audio. New tracks are identified by sending a short sample to AudD's official API (a paid service with a free trial; API token required). A known track without a stored length or position is sent to AudD to learn it: once per track, with a few more tries if AudD misses."
   },
   "config_entries": {
+    "replaced_by_vinyl_recognizer": {
+      "label": "Audio Recognizer is replaced by Vinyl Recognizer: free with Shazam (an unofficial API) or with AudD as before, your Discogs collection, and a page of what you played. Install Vinyl Recognizer from the Marketplace, then remove this provider: both on one source would both report what is playing. This provider keeps working but gets no more updates. More: https://github.com/ChrisMisker/music-assistant-vinyl-recognizer",
+      "description": "Vinyl Recognizer is the new version of this provider."
+    },
     "audd_api_token": {
       "label": "AudD API token",
       "description": "Needed to identify music the provider has not learned yet. Without a token only previously learned tracks are recognized (locally). AudD is a paid service with a free trial; get a token at https://dashboard.audd.io"
