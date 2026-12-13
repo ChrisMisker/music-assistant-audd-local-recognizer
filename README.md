@@ -9,6 +9,15 @@
 > both report what is playing). What Audio Recognizer learned is not carried over: Vinyl
 > Recognizer learns your records again as you play them. Audio Recognizer keeps working, but gets
 > no more updates.
+>
+> **Why a new provider and not an update?** Audio Recognizer was built around AudD, a paid
+> service, and its name says so. Vinyl Recognizer is free by default (Shazam), uses AudD only if
+> you want it, and is about your records: your Discogs collection or records you enter yourself,
+> the cover of your own pressing, and the next track the moment it starts. A provider's id in
+> Music Assistant (here `audd_local_recognizer`, named after AudD) cannot be changed, so the new
+> name came as a new provider. A new provider starts with its own, empty memory, which is why
+> what Audio Recognizer learned is not carried over: a record you have played before in Vinyl
+> Recognizer is recognized locally, as here.
 
 A Music Assistant audio-analysis provider that recognizes the music playing on a **live audio
 source**, such as a turntable on a line-in, and shows the title, artist, album and artwork on
