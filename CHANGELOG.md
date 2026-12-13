@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.1 (2026-12)
+## 0.13.1 (2026-12-13)
 
 The last release of Audio Recognizer: it is replaced by
 [Vinyl Recognizer](https://github.com/ChrisMisker/music-assistant-vinyl-recognizer), which does

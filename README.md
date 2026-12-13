@@ -46,7 +46,7 @@ recognized **locally**, without any external service.
 
 ## What's new
 
-**0.13.1** (2026-12)
+**0.13.1** (2026-12-13)
 - **The last release:** Audio Recognizer is replaced by Vinyl Recognizer (see the top of this
   page). The provider's settings and its log say so; recognition works as before.
 
